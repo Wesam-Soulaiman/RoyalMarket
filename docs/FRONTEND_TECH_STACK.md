@@ -1,0 +1,748 @@
+# التقنيات المعتمدة للـ Frontend
+
+## 1. هدف الوثيقة
+
+تحدد هذه الوثيقة تقنيات وبنية واجهات نظام السوبر ماركت، وتشمل:
+
+- تطبيق الزبون.
+- لوحة إدارة السوبر ماركت.
+- نظام الكاشير POS.
+- واجهة موظف التوصيل.
+
+يعتمد الاختيار على التقنيات المستخدمة في مشروع `darb-dashboard` السابق، مع إعادة تنظيمها كمشروع Monorepo وإزالة ما لا يتوافق مع Django أو لا يحتاجه النظام في نسخته الأولى.
+
+## 2. القرار الأساسي
+
+ستبنى جميع الواجهات باستخدام:
+
+```text
+React
+TypeScript
+Vite
+Material UI
+```
+
+سيكون تطبيق الزبون وواجهة السائق تطبيقَي PWA قابلين للتثبيت. تبقى لوحة الإدارة SPA، ويبدأ الكاشير كتطبيق Web ثم يمكن تغليفه بواسطة Tauri إذا تطلب ربط الطابعة ودرج النقود وصولًا مباشرًا إلى نظام التشغيل.
+
+لا يستخدم Next.js في الإصدار الأول، للأسباب التالية:
+
+- توحيد التقنيات بين جميع الواجهات.
+- الاستفادة من خبرة ومكونات مشروع `darb-dashboard`.
+- تقليل وقت التعلم والصيانة لمهندس واحد.
+- المتجر محلي، ولا يعتمد نجاح النسخة الأولى على SEO متقدم.
+
+يمكن إعادة تقييم Next.js مستقبلًا إذا أصبح فهرسة المنتجات العامة في محركات البحث مطلبًا تجاريًا رئيسيًا.
+
+## 3. ملخص الـ Stack
+
+| المجال | التقنية | الاستخدام |
+|---|---|---|
+| مكتبة الواجهة | React 19 | بناء المكونات والواجهات التفاعلية |
+| اللغة | TypeScript | الأنواع والتحقق أثناء التطوير |
+| أداة البناء | Vite + SWC | التطوير السريع وبناء ملفات الإنتاج |
+| مكونات الواجهة | Material UI | المكونات والثيم ودعم RTL |
+| CSS-in-JS | Emotion | تنسيق مكونات MUI والثيم |
+| التوجيه | React Router | المسارات العامة والمحمية والمتداخلة |
+| بيانات الخادم | TanStack React Query | الجلب وCache والتحديث وإدارة حالة الطلبات |
+| HTTP Client | Axios | الاتصال بـ Django REST API |
+| النماذج | React Hook Form | إدارة النماذج بكفاءة |
+| التحقق | Zod | تحقق واجهة المستخدم وتعريف Schemas |
+| الحالة المحلية | Zustand | السلة والجلسة المحلية وإعدادات الواجهة |
+| الترجمة | i18next + react-i18next | العربية والإنجليزية |
+| الجداول | Material React Table | جداول الإدارة والفلترة والإجراءات |
+| الرسوم | MUI X Charts | تقارير ولوحات المؤشرات |
+| التاريخ والوقت | Day.js + MUI Date Pickers | التواريخ والفلاتر والفترات |
+| الخرائط | Leaflet + React Leaflet | عنوان الزبون والتوصيل |
+| الإشعارات | Firebase Web SDK | استقبال Push Notifications |
+| التنبيهات المرئية | React Toastify | رسائل النجاح والخطأ والتنبيه |
+| PWA | vite-plugin-pwa | التثبيت وService Worker وWeb Manifest |
+| Realtime | WebSocket قياسي | استقبال أحداث الطلبات والتوصيل |
+| سطح المكتب للكاشير | Tauri عند الحاجة | الوصول المباشر إلى أجهزة الكاشير |
+| الاختبارات | Vitest + Testing Library + Playwright | اختبارات الوحدة والتكامل والنظام |
+| التنسيق والجودة | ESLint + Prettier | توحيد الكود واكتشاف الأخطاء |
+| التشغيل | Docker + Nginx | التطوير والبناء وتقديم ملفات الإنتاج |
+
+## 4. تطبيقات الواجهة
+
+### 4.1 تطبيق الزبون
+
+تطبيق React PWA موجه للهواتف أولًا `mobile-first` ويشمل:
+
+- تسجيل الدخول برقم الهاتف.
+- إدخال العنوان على الخريطة.
+- الصفحة الرئيسية والبنرات.
+- الأقسام والعلامات التجارية.
+- البحث والفلترة.
+- تفاصيل المنتج ومتغيراته.
+- المنتجات المباعة بالقطعة أو الوزن.
+- السلة والمفضلة.
+- الكوبونات والعروض.
+- إنشاء الطلب.
+- متابعة حالة الطلب.
+- سجل الطلبات والفواتير.
+- استقبال Push Notifications.
+- العربية RTL والإنجليزية LTR.
+
+استخدام MUI لا يعني أن يبدو تطبيق الزبون كلوحة إدارة. يبنى له Theme ومكونات تجارية خاصة مثل:
+
+```text
+ProductCard
+CategoryCard
+PromotionBanner
+PriceDisplay
+QuantitySelector
+WeightSelector
+CartSummary
+OrderTimeline
+AddressMapPicker
+```
+
+### 4.2 لوحة الإدارة
+
+تطبيق React SPA داخلي يشمل:
+
+- Dashboard والتقارير.
+- إدارة المنتجات والمتغيرات والصور.
+- الأسعار والعملات وسعر الصرف.
+- المخزون والحركات والجرد.
+- الموردين والمشتريات.
+- الطلبات والتجهيز.
+- التوصيل والتحصيل.
+- الكوبونات والعروض والبنرات.
+- المستخدمين والأدوار والصلاحيات.
+- الإعدادات وسجل النشاط.
+
+تستخدم Material React Table للجداول الكبيرة مع Pagination وFiltering وSorting من الخادم، ولا تحمل جميع السجلات إلى المتصفح دفعة واحدة.
+
+### 4.3 نظام الكاشير POS
+
+يبنى الكاشير باستخدام React وVite مع واجهة منفصلة محسنة للسرعة ولوحة المفاتيح:
+
+- تركيز دائم على حقل الباركود عند الحاجة.
+- إضافة المنتج مباشرة بعد المسح.
+- البحث بالاسم أو الباركود.
+- تعديل الكمية أو الوزن.
+- تعليق واستعادة عملية البيع.
+- الدفع وتسجيل المبلغ بالليرة.
+- المرتجعات.
+- فتح وإغلاق الوردية.
+- اختصارات لوحة المفاتيح.
+- واجهة مناسبة لشاشة اللمس.
+
+قارئ الباركود يعمل غالبًا كلوحة مفاتيح HID ويرسل الباركود متبوعًا بـ `Enter`. تعالج الواجهة الإدخال السريع دون الحاجة إلى مكتبة خاصة بالقارئ.
+
+يبدأ الكاشير كتطبيق Web online-first. عند اختيار موديل الطابعة ونظام التشغيل يمكن تغليف نفس React app بواسطة Tauri من أجل:
+
+- إرسال أوامر ESC/POS.
+- الطباعة دون نافذة المتصفح.
+- فتح درج النقود.
+- اكتشاف الطابعة أو المنفذ.
+- توزيع Windows installer وتحديث التطبيق.
+
+Tauri ليس بديلًا عن Django، وإنما غلاف محلي لتطبيق الكاشير فقط.
+
+### 4.4 واجهة موظف التوصيل
+
+تطبيق React PWA بسيط وموجه للهاتف:
+
+- عرض الطلب المسند للسائق.
+- بيانات التواصل والعنوان.
+- فتح الموقع على الخريطة.
+- بدء التوصيل.
+- تسجيل تم التسليم أو تعذر التسليم.
+- تسجيل المبلغ المحصل.
+
+لا يحتاج هذا التطبيق إلى وظائف إدارة المخزون أو المنتجات.
+
+## 5. بنية Monorepo
+
+يقترح تنظيم الواجهات على الشكل التالي:
+
+```text
+frontend/
+├── apps/
+│   ├── customer/
+│   ├── admin/
+│   ├── pos/
+│   └── driver/
+├── packages/
+│   ├── api-client/
+│   ├── ui/
+│   ├── theme/
+│   ├── i18n/
+│   ├── shared-types/
+│   ├── validation/
+│   └── config/
+├── package.json
+├── package-lock.json
+├── tsconfig.base.json
+├── eslint.config.js
+└── prettier.config.js
+```
+
+تستخدم npm workspaces لإدارة التطبيقات والحزم المشتركة، لأن المشروع السابق يعتمد npm و`package-lock.json`.
+
+### قواعد المشاركة
+
+- تشارك `api-client` وعقود API بين جميع التطبيقات.
+- تشارك مكونات عامة مثل الأزرار والحوارات والتحميل والأخطاء.
+- يمكن أن يكون لكل تطبيق Theme وLayout مختلفان.
+- لا يربط تطبيق الزبون مباشرة بمكونات لوحة الإدارة.
+- لا توضع قواعد أعمال Backend داخل حزم Frontend المشتركة.
+
+## 6. تنظيم التطبيق الواحد
+
+```text
+src/
+├── app/
+│   ├── providers/
+│   ├── router/
+│   └── layouts/
+├── features/
+│   ├── products/
+│   ├── orders/
+│   ├── inventory/
+│   └── auth/
+├── components/
+├── hooks/
+├── store/
+├── schemas/
+├── types/
+├── utils/
+└── main.tsx
+```
+
+يفضل التنظيم حسب الميزة `feature-based` بدل إنشاء مجلد عالمي ضخم لكل من الصفحات وAPI والأنواع. يمكن أن تحتوي الميزة على:
+
+```text
+features/products/
+├── api/
+├── components/
+├── hooks/
+├── pages/
+├── schemas/
+├── types/
+└── utils/
+```
+
+## 7. Material UI والثيم
+
+يتم بناء Design System صغير فوق Material UI بدل تنسيق كل صفحة بشكل مستقل.
+
+تشمل Theme المشتركة:
+
+- لوحة الألوان.
+- Typography العربية والإنجليزية.
+- Border radius.
+- Spacing.
+- Shadows.
+- حالات النجاح والتحذير والخطأ.
+- تخصيص مكونات MUI المتكررة.
+- الوضع الفاتح والداكن عند الحاجة.
+
+يستخدم Emotion Cache مع `stylis-plugin-rtl` عند اختيار العربية. كما يفضل استخدام CSS logical properties:
+
+```text
+margin-inline-start
+margin-inline-end
+padding-inline
+border-start-start-radius
+```
+
+بدل ربط التنسيق مباشرة باليمين واليسار.
+
+## 8. إدارة البيانات والحالة
+
+### 8.1 React Query لبيانات الخادم
+
+تدار بواسطة TanStack React Query:
+
+- المنتجات.
+- الأقسام والعلامات التجارية.
+- الطلبات.
+- المخزون.
+- المستخدمون.
+- التقارير.
+- إعدادات المتجر القادمة من الخادم.
+
+يجب تعريف Query Keys بصورة مركزية ومتسقة:
+
+```text
+['products', filters]
+['product', productId]
+['orders', filters]
+['order', orderId]
+['inventory', warehouseId, filters]
+```
+
+بعد عمليات التعديل تستخدم `invalidateQueries` أو تحديث Cache المدروس، ولا يعاد تحميل الصفحة كاملة.
+
+### 8.2 Zustand للحالة المحلية
+
+يستخدم Zustand فقط للحالة المحلية مثل:
+
+- سلة الزبون.
+- جلسة البيع الحالية في الكاشير.
+- فتح وإغلاق Sidebar.
+- اللغة والثيم.
+- تفضيلات العرض غير الحساسة.
+
+لا ينسخ محتوى React Query إلى Zustand، ولا تستخدم Zustand كقاعدة بيانات بديلة.
+
+يمكن حفظ السلة المحلية غير الحساسة في `localStorage`، لكن يمنع حفظ Access/Refresh Tokens أو بيانات دفع حساسة فيه.
+
+### 8.3 عنوان URL
+
+تحفظ حالات البحث والفلترة والصفحات المناسبة في Query Parameters حتى يمكن:
+
+- مشاركة الرابط.
+- العودة إلى نفس نتائج البحث.
+- استخدام زر الرجوع في المتصفح بصورة صحيحة.
+
+## 9. الاتصال بالـ Backend
+
+### 9.1 Axios Client
+
+ينشأ Axios instance مشترك يدعم:
+
+- Base URL من Environment Variables.
+- `Accept-Language`.
+- `withCredentials` عند استخدام Cookies.
+- CSRF token.
+- Timeout مناسب.
+- Request ID.
+- معالجة موحدة للأخطاء.
+- رفع الملفات وعرض تقدم الرفع عند الحاجة.
+
+لا ينفذ ضغط Gzip مخصص داخل المتصفح إلا إذا أثبت القياس وجود حاجة فعلية؛ Nginx وHTTP compression مسؤولان عن ضغط الاستجابات عادة.
+
+### 9.2 OpenAPI والأنواع
+
+يولد TypeScript API client من OpenAPI الصادر عن Django باستخدام أداة مثل Orval. الهدف هو توليد:
+
+- Request وResponse types.
+- API functions.
+- React Query hooks أو الأساس اللازم لها.
+
+لا يعاد تعريف نفس استجابة API يدويًا في كل تطبيق.
+
+### 9.3 شكل الأخطاء
+
+تتعامل الواجهة مع بنية أخطاء موحدة:
+
+```json
+{
+  "data": null,
+  "message": "تعذر تنفيذ العملية",
+  "errors": {
+    "field_name": ["رسالة الخطأ"]
+  },
+  "request_id": "01H..."
+}
+```
+
+تظهر أخطاء الحقول داخل النموذج، بينما تظهر الأخطاء العامة كـ Alert أو Toast مناسب.
+
+## 10. النماذج والتحقق
+
+تستخدم React Hook Form مع Zod و`@hookform/resolvers`.
+
+قواعد مهمة:
+
+- تعريف Schema لكل نموذج أو مجموعة نماذج مترابطة.
+- إبقاء قيم الأرقام في صورة دقيقة وعدم تحويل الأموال إلى JavaScript floating calculations غير موثوقة.
+- إرسال الأموال كسلاسل Decimal عند الحاجة، مثل `"1250.00"`.
+- عرض أخطاء Django بجانب الحقول المناسبة.
+- دعم القيم العربية والإنجليزية ورسائل التحقق المترجمة.
+- منع الإرسال المتكرر أثناء Mutation.
+
+تحقق Zod يحسن تجربة المستخدم، لكنه لا يستبدل تحقق Django.
+
+## 11. الترجمة وRTL
+
+تستخدم:
+
+```text
+i18next
+react-i18next
+i18next-browser-languagedetector
+i18next-http-backend
+```
+
+يقترح تقسيم ملفات الترجمة حسب المجال:
+
+```text
+public/locales/
+├── ar/
+│   ├── common.json
+│   ├── auth.json
+│   ├── products.json
+│   ├── orders.json
+│   ├── inventory.json
+│   └── validation.json
+└── en/
+    ├── common.json
+    ├── auth.json
+    ├── products.json
+    ├── orders.json
+    ├── inventory.json
+    └── validation.json
+```
+
+عند تغيير اللغة يجب تحديث:
+
+- `document.documentElement.lang`.
+- `document.documentElement.dir`.
+- Emotion RTL cache.
+- MUI locale.
+- Day.js locale.
+- `Accept-Language` في طلبات API.
+
+## 12. React Router والصلاحيات
+
+تقسم المسارات إلى:
+
+```text
+public routes
+authentication routes
+protected routes
+permission-protected routes
+error routes
+```
+
+تستخدم Route Guards لتحسين تجربة المستخدم، لكن الحماية الحقيقية تبقى داخل Django.
+
+أمثلة:
+
+```text
+RequireAuth
+RedirectIfAuthenticated
+RequirePermission
+AuthBoundary
+```
+
+لا يستخدم `RequireRole` ولا تفحص الواجهة أسماء مثل `manager` أو `cashier`؛ لأن الأدوار ديناميكية ويمكن للمتجر إنشاؤها وتسميتها. تعتمد المسارات والأزرار والإجراءات حصريًا على أكواد الصلاحيات القادمة من Backend، مثل `orders.accept` أو `inventory.adjust`.
+
+يجب تحميل الصفحات الكبيرة Lazy Loading عبر `React.lazy` أو آلية مناسبة في Router لتقليل حجم الحزمة الأولى.
+
+## 13. الجداول والتقارير
+
+تستخدم Material React Table في لوحة الإدارة مع:
+
+- Server-side pagination.
+- Server-side filtering.
+- Server-side sorting.
+- Column visibility.
+- إجراءات مرتبطة بالصلاحيات.
+- Mobile cards view للجداول غير المناسبة للهاتف.
+- Empty، loading وerror states واضحة.
+
+تستخدم MUI X Charts للتقارير الأساسية:
+
+- المبيعات اليومية والأسبوعية والشهرية.
+- عدد الطلبات ومتوسط قيمتها.
+- أكثر المنتجات والأقسام مبيعًا.
+- استخدام الكوبونات.
+- أداء التوصيل والتحصيل.
+
+التقارير الكبيرة وملفات التصدير تنشأ في Backend عبر Celery، ولا تعالج بالكامل داخل المتصفح.
+
+## 14. الخرائط
+
+تستخدم Leaflet وReact Leaflet من أجل:
+
+- اختيار موقع منزل الزبون.
+- عرض العلامة ومعلومات العنوان.
+- عرض موقع الطلب للسائق.
+- عرض مناطق التوصيل عند الحاجة.
+
+يجب عزل Tile Provider خلف إعداد مركزي وعدم تثبيت رابط المزود داخل المكونات. تحفظ الإحداثيات كأرقام `latitude` و`longitude` وترسل إلى Django.
+
+لا تستخدم مكتبة خرائط لحساب قيمة التوصيل؛ المنطقة والرسوم يحددهما Backend.
+
+## 15. PWA وService Worker
+
+يستخدم `vite-plugin-pwa` لإنشاء:
+
+- Web App Manifest.
+- أيقونات التطبيق.
+- Service Worker.
+- Install prompt المناسب.
+- صفحة Offline أساسية.
+- تحديثات التطبيق.
+
+في الإصدار الأول يسمح بتخزين:
+
+- ملفات JavaScript وCSS.
+- الخطوط والأيقونات.
+- صور ثابتة عامة ضمن سياسة واضحة.
+
+لا تخزن استجابات API الحساسة أو بيانات الطلبات والمخزون داخل Service Worker Cache. وجود PWA لا يعني دعم البيع أو تنفيذ الطلب Offline.
+
+## 16. Push Notifications
+
+يستخدم Firebase Web SDK مع Service Worker مخصص لاستقبال الإشعارات.
+
+تتولى الواجهة:
+
+- طلب إذن الإشعارات بعد تفاعل مفهوم من المستخدم.
+- تسجيل Device Token في Django.
+- تحديث Token عند تغييره.
+- فتح صفحة الطلب الصحيحة عند الضغط على الإشعار.
+- حذف أو تعطيل Token عند تسجيل الخروج حسب السياسة المعتمدة.
+
+لا ترسل الواجهة إشعارات مباشرة؛ الإرسال يتم من Django بواسطة Firebase Admin SDK.
+
+## 17. Realtime
+
+تستخدم WebSocket القياسي أو مكتبة صغيرة تدعم إعادة الاتصال، وليس Socket.IO.
+
+يتضمن العميل:
+
+- إعادة اتصال تدريجية `exponential backoff`.
+- Heartbeat أو اكتشاف انقطاع الاتصال.
+- إعادة المصادقة بعد انتهاء الجلسة.
+- إبطال React Query cache عند وصول حدث.
+- منع تطبيق الحدث المكرر أكثر من مرة.
+
+يجب أن تحتوي الأحداث على أقل قدر مطلوب من البيانات. بعد وصول حدث مهم يمكن جلب الحالة المحدثة من REST API بدل اعتبار WebSocket مصدر الحقيقة.
+
+## 18. المصادقة والأمان
+
+- تستخدم تطبيقات المتصفح Cookies آمنة و`HttpOnly` مع CSRF.
+- لا تحفظ Tokens الحساسة في `localStorage`.
+- لا يستخدم `crypto-js` لجعل التخزين غير الآمن آمنًا ظاهريًا.
+- لا تعرض عناصر الإدارة التي لا يملك المستخدم صلاحيتها، مع بقاء التحقق النهائي في Backend.
+- يمنع استخدام `dangerouslySetInnerHTML` إلا لحاجة موثقة وبعد التنقية.
+- تتحقق الواجهة من نوع وحجم الملفات قبل رفعها، ويعيد Backend التحقق منها.
+- لا تدرج Firebase server credentials أو مفاتيح سرية داخل Vite environment variables.
+- أي متغير يبدأ بـ `VITE_` يعد عامًا ويمكن للمستخدم رؤيته.
+
+## 19. الأداء
+
+تعتمد الممارسات التالية:
+
+- Route-level code splitting.
+- Lazy loading للمكونات الثقيلة مثل الخرائط والرسوم.
+- تحميل الصور عند الاقتراب من العرض.
+- استخدام صور WebP وأحجام مناسبة.
+- Virtualization فقط عند وجود قوائم كبيرة فعلًا.
+- Debounce للبحث.
+- Pagination من الخادم.
+- React Query stale times مناسبة لطبيعة البيانات.
+- عدم الإفراط في `useMemo` و`useCallback` دون قياس.
+- تحليل حجم Build دوريًا.
+
+يجب إعطاء تطبيق الزبون أولوية خاصة للأداء على أجهزة Android المتوسطة واتصالات الهاتف البطيئة.
+
+## 20. إمكانية الوصول
+
+يجب الالتزام على الأقل بالممارسات التالية:
+
+- استخدام عناصر HTML الدلالية.
+- التنقل الكامل بلوحة المفاتيح في لوحة الإدارة والكاشير.
+- Focus states واضحة.
+- Labels لجميع الحقول.
+- نص بديل للصور المهمة.
+- Contrast مناسب.
+- عدم الاعتماد على اللون وحده لنقل الحالة.
+- دعم تكبير النص.
+- رسائل أخطاء مفهومة ومقروءة بواسطة قارئ الشاشة.
+
+## 21. الاختبارات
+
+### 21.1 Unit وComponent Tests
+
+```text
+Vitest
+React Testing Library
+@testing-library/user-event
+```
+
+تستخدم لاختبار:
+
+- مكونات السعر والعملة.
+- محدد الكمية والوزن.
+- Forms وZod schemas.
+- صلاحيات إظهار الإجراءات.
+- Zustand stores.
+- Hooks غير المرتبطة بالشبكة.
+
+### 21.2 API Mocking
+
+يستخدم MSW لمحاكاة API في الاختبارات وبيئات التطوير المعزولة دون تكرار Mock لكل Axios call.
+
+### 21.3 End-to-End
+
+يستخدم Playwright لاختبار التدفقات الحرجة:
+
+```text
+تسجيل دخول الزبون
+→ إضافة منتجات إلى السلة
+→ تحديد العنوان
+→ إنشاء الطلب
+→ ظهور الطلب في الإدارة
+→ تجهيزه وتسجيل الوزن
+→ تعيينه للسائق
+→ تسجيل التسليم والتحصيل
+```
+
+كما يختبر:
+
+- مسح الباركود والبيع.
+- فتح وإغلاق وردية الكاشير.
+- المرتجعات.
+- تطبيق كوبون وعرض.
+- الصلاحيات.
+- التبديل بين العربية والإنجليزية.
+
+## 22. ESLint وPrettier وTypeScript
+
+تستخدم TypeScript بوضع `strict`. ويعتمد:
+
+```text
+ESLint
+typescript-eslint
+eslint-plugin-react-hooks
+eslint-plugin-react-refresh
+Prettier
+```
+
+أوامر العمل الأساسية:
+
+```text
+npm run dev
+npm run build
+npm run lint
+npm run typecheck
+npm run test
+npm run test:e2e
+npm run format
+npm run format:check
+```
+
+يجب أن تفشل CI إذا فشل TypeScript أو ESLint أو الاختبارات أو Build.
+
+## 23. Docker والإنتاج
+
+### 23.1 التطوير
+
+يكون لكل تطبيق Vite خدمة Docker عند الحاجة، مع:
+
+- Hot Module Replacement.
+- ربط ملفات المصدر عبر Volume.
+- Volume منفصل لـ `node_modules`.
+- Proxy إلى Django داخل شبكة Docker.
+
+### 23.2 الإنتاج
+
+يستخدم Multi-stage Docker build:
+
+```text
+Node LTS image
+→ npm ci
+→ npm run build
+→ نسخ dist إلى Nginx image
+```
+
+يقدم Nginx التطبيقات عبر المسارات:
+
+```text
+/          تطبيق الزبون
+/admin/    لوحة الإدارة
+/pos/      الكاشير Web
+/driver/   واجهة السائق
+```
+
+يجب إعداد `try_files` لكل SPA حتى تعمل مسارات React Router بعد تحديث الصفحة مباشرة.
+
+## 24. الحزم الأساسية المقترحة
+
+```text
+react
+react-dom
+react-router-dom
+@mui/material
+@mui/icons-material
+@mui/x-charts
+@mui/x-date-pickers
+@emotion/react
+@emotion/styled
+@emotion/cache
+stylis
+stylis-plugin-rtl
+@tanstack/react-query
+axios
+react-hook-form
+@hookform/resolvers
+zod
+zustand
+i18next
+react-i18next
+i18next-browser-languagedetector
+i18next-http-backend
+material-react-table
+dayjs
+leaflet
+react-leaflet
+firebase
+react-toastify
+vite-plugin-pwa
+```
+
+حزم التطوير والاختبار:
+
+```text
+typescript
+vite
+@vitejs/plugin-react-swc
+eslint
+typescript-eslint
+prettier
+vitest
+@testing-library/react
+@testing-library/user-event
+msw
+playwright
+```
+
+تثبت أحدث Patch versions المتوافقة وتثبت داخل `package-lock.json`. لا تنسخ أرقام الإصدارات من المشروع السابق بصورة عمياء عند بدء المشروع الجديد.
+
+## 25. حزم مؤجلة أو غير معتمدة
+
+- `socket.io-client`: يستبدل بـ WebSocket متوافق مع Django Channels.
+- `crypto-js`: لا يستخدم لحماية Tokens داخل تخزين المتصفح.
+- `FullCalendar`: يؤجل حتى نحتاج جدولة توصيل أو ورديات متقدمة.
+- `react-color`: يضاف فقط إذا احتجنا محرر ألوان للبنرات أو الهوية.
+- `export-to-csv`: يستخدم للبيانات الصغيرة فقط؛ التقارير الكبيرة يولدها Backend.
+- Next.js: غير معتمد في الإصدار الأول.
+- Redux: غير مطلوب مع React Query وZustand.
+- تطبيق React Native: مؤجل حتى توجد حاجة مؤكدة للنشر في متاجر التطبيقات.
+- Offline POS synchronization: مؤجل إلى مرحلة لاحقة.
+
+## 26. الخلاصة التنفيذية
+
+الـ Frontend المعتمد هو:
+
+```text
+React 19
+TypeScript
+Vite + SWC
+Material UI + Emotion
+React Router
+TanStack React Query
+Axios
+React Hook Form + Zod
+Zustand
+i18next
+Material React Table
+MUI X Charts
+Leaflet
+Firebase Web SDK
+vite-plugin-pwa
+WebSocket
+Vitest + Playwright
+Docker + Nginx
+```
+
+يوحد هذا الاختيار خبرة المشروع السابق عبر الواجهات الأربع، مع إبقاء قواعد الأعمال والبيانات الحساسة في Django، وتوفير أساس قابل للتوسع إلى فروع ومؤسسات متعددة مستقبلًا.

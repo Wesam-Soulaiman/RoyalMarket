@@ -1,4 +1,25 @@
 services:
+  backend:
+    build:
+      target: development
+    command:
+      [
+        "uv",
+        "run",
+        "--frozen",
+        "uvicorn",
+        "config.asgi:application",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8000",
+        "--reload",
+      ]
+    volumes:
+      - ./backend:/app
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
+
   postgres:
     ports:
       - "127.0.0.1:${POSTGRES_EXPOSED_PORT:-5432}:5432"

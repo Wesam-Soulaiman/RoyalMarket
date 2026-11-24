@@ -1,0 +1,85 @@
+[project]
+name = "royalmarket-backend"
+version = "0.1.0"
+description = "Backend services for RoyalMarket"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "Django>=5.2.19,<5.3",
+    "celery[redis]>=5.7,<6",
+    "channels>=4.3,<5",
+    "channels-redis>=4.3,<5",
+    "django-cors-headers>=4.9,<5",
+    "django-environ>=0.12,<1",
+    "django-filter>=25,<26",
+    "django-redis>=6,<7",
+    "djangorestframework>=3.16,<3.17",
+    "drf-spectacular>=0.29,<0.30",
+    "psycopg[binary]>=3.2,<4",
+    "structlog>=25,<26",
+    "uvicorn[standard]>=0.38,<1",
+]
+
+[dependency-groups]
+dev = [
+    "django-stubs>=5.2,<6",
+    "factory-boy>=3.3,<4",
+    "freezegun>=1.5,<2",
+    "mypy>=1.18,<2",
+    "pytest>=9,<10",
+    "pytest-cov>=7,<8",
+    "pytest-django>=4.11,<5",
+    "ruff>=0.14,<1",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings.testing"
+python_files = ["test_*.py", "*_test.py"]
+testpaths = ["apps", "tests"]
+addopts = [
+    "--strict-config",
+    "--strict-markers",
+    "--disable-warnings",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+extend-exclude = ["migrations"]
+
+[tool.ruff.lint]
+select = [
+    "E",
+    "F",
+    "I",
+    "UP",
+    "B",
+    "SIM",
+    "DJ",
+]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"
+
+[tool.mypy]
+python_version = "3.13"
+plugins = ["mypy_django_plugin.main"]
+strict = true
+warn_unreachable = true
+exclude = ["migrations"]
+
+[tool.django-stubs]
+django_settings_module = "config.settings.testing"
+
+[tool.coverage.run]
+branch = true
+source = ["apps", "config"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+fail_under = 70

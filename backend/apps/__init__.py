@@ -1,0 +1,1 @@
+"""RoyalMarket business applications."""

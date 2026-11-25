@@ -14,6 +14,10 @@ PERMISSION_CATALOG = (
     PermissionSpec("employees.view", "عرض الموظفين", "View employees"),
     PermissionSpec("employees.manage", "إدارة الموظفين", "Manage employees"),
     PermissionSpec("employees.assign_roles", "إسناد أدوار الموظفين", "Assign employee roles"),
+    PermissionSpec("catalog.view", "عرض الأقسام والعلامات التجارية", "View categories and brands"),
+    PermissionSpec(
+        "catalog.manage", "إدارة الأقسام والعلامات التجارية", "Manage categories and brands"
+    ),
     PermissionSpec("products.view", "عرض المنتجات", "View products"),
     PermissionSpec("products.create", "إنشاء المنتجات", "Create products"),
     PermissionSpec("products.update", "تعديل المنتجات", "Update products"),

@@ -27,6 +27,7 @@ class Command(BaseCommand):
         parser.add_argument("--full-name", default="System Owner")
         parser.add_argument("--employee-code", default="OWNER-001")
         parser.add_argument("--organization-slug", default="royal-market")
+        parser.add_argument("--sync-permissions", action="store_true")
 
     @transaction.atomic
     def handle(self, *args: Any, **options: Any) -> None:
@@ -88,6 +89,22 @@ class Command(BaseCommand):
             .first()
         )
         if existing_manager_assignment is not None:
+            if bool(options["sync_permissions"]):
+                permission_codes = list(
+                    Permission.objects.filter(is_active=True)
+                    .order_by("code")
+                    .values_list("code", flat=True)
+                )
+                set_role_permissions(
+                    existing_manager_assignment.role,
+                    permission_codes,
+                )
+                self.stdout.write(
+                    self.style.SUCCESS(
+                        f"Owner permissions synchronized: {len(permission_codes)} permissions."
+                    )
+                )
+                return
             self.stdout.write(
                 self.style.WARNING(
                     f"Owner already bootstrapped: {employee.employee_code} "

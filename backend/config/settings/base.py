@@ -44,6 +44,7 @@ LOCAL_APPS = [
     "apps.access_control.apps.AccessControlConfig",
     "apps.accounts.apps.AccountsConfig",
     "apps.audit.apps.AuditConfig",
+    "apps.catalog.apps.CatalogConfig",
     "apps.common.apps.CommonConfig",
     "apps.organizations.apps.OrganizationsConfig",
 ]

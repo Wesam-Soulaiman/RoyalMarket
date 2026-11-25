@@ -27,6 +27,7 @@ def test_bootstrap_owner_is_idempotent_and_grants_full_catalog() -> None:
     _store()
     first_output = StringIO()
     second_output = StringIO()
+    sync_output = StringIO()
 
     call_command(
         "bootstrap_owner",
@@ -45,6 +46,14 @@ def test_bootstrap_owner_is_idempotent_and_grants_full_catalog() -> None:
         full_name="Royal Owner",
         stdout=second_output,
     )
+    role.role_permissions.filter(permission__code="catalog.manage").delete()
+    call_command(
+        "bootstrap_owner",
+        phone_number="+963944777001",
+        full_name="Royal Owner",
+        sync_permissions=True,
+        stdout=sync_output,
+    )
 
     assert User.objects.count() == 1
     assert EmployeeProfile.objects.count() == 1
@@ -53,3 +62,4 @@ def test_bootstrap_owner_is_idempotent_and_grants_full_catalog() -> None:
     assert role.role_permissions.count() == Permission.objects.filter(is_active=True).count()
     assert "Owner bootstrapped" in first_output.getvalue()
     assert "Owner already bootstrapped" in second_output.getvalue()
+    assert "Owner permissions synchronized" in sync_output.getvalue()

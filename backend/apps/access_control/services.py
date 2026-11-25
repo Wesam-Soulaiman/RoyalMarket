@@ -105,6 +105,59 @@ def create_role(
 
 
 @transaction.atomic
+def update_role(
+    role: Role,
+    *,
+    name_ar: str,
+    name_en: str,
+    description_ar: str = "",
+    description_en: str = "",
+    performed_by: EmployeeProfile | None = None,
+    audit_context: AuditContext | None = None,
+) -> Role:
+    locked_organization = Organization.objects.select_for_update().get(pk=role.organization_id)
+    locked_role = Role.objects.select_for_update().get(pk=role.pk)
+    old_values = {
+        "name_ar": locked_role.name_ar,
+        "name_en": locked_role.name_en,
+        "description_ar": locked_role.description_ar,
+        "description_en": locked_role.description_en,
+    }
+    locked_role.name_ar = name_ar
+    locked_role.name_en = name_en
+    locked_role.description_ar = description_ar
+    locked_role.description_en = description_en
+    locked_role.full_clean()
+    locked_role.save(
+        update_fields=(
+            "name_ar",
+            "name_en",
+            "description_ar",
+            "description_en",
+            "updated_at",
+        )
+    )
+    new_values = {
+        "name_ar": locked_role.name_ar,
+        "name_en": locked_role.name_en,
+        "description_ar": locked_role.description_ar,
+        "description_en": locked_role.description_en,
+    }
+    if old_values != new_values:
+        record_audit_event(
+            organization=locked_organization,
+            actor=performed_by,
+            action="access.role.updated",
+            resource_type=ROLE_RESOURCE_TYPE,
+            resource_id=locked_role.id,
+            old_values=old_values,
+            new_values=new_values,
+            context=audit_context,
+        )
+    return locked_role
+
+
+@transaction.atomic
 def set_role_permissions(
     role: Role,
     permission_codes: Iterable[str],
@@ -316,6 +369,33 @@ def deactivate_role(
         resource_id=locked_role.id,
         old_values={"is_active": True},
         new_values={"is_active": False},
+        context=audit_context,
+    )
+    return locked_role
+
+
+@transaction.atomic
+def activate_role(
+    role: Role,
+    *,
+    performed_by: EmployeeProfile | None = None,
+    audit_context: AuditContext | None = None,
+) -> Role:
+    locked_organization = Organization.objects.select_for_update().get(pk=role.organization_id)
+    locked_role = Role.objects.select_for_update().get(pk=role.pk)
+    if locked_role.is_active:
+        return locked_role
+
+    locked_role.is_active = True
+    locked_role.save(update_fields=("is_active", "updated_at"))
+    record_audit_event(
+        organization=locked_organization,
+        actor=performed_by,
+        action="access.role.activated",
+        resource_type=ROLE_RESOURCE_TYPE,
+        resource_id=locked_role.id,
+        old_values={"is_active": False},
+        new_values={"is_active": True},
         context=audit_context,
     )
     return locked_role

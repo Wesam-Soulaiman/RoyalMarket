@@ -10,6 +10,14 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("health/", include("apps.common.urls")),
     path("api/v1/auth/", include("apps.accounts.api.urls")),
+    path(
+        "api/v1/organizations/<uuid:organization_id>/access/",
+        include("apps.access_control.api.urls"),
+    ),
+    path(
+        "api/v1/organizations/<uuid:organization_id>/audit/",
+        include("apps.audit.api.urls"),
+    ),
     path("api/schema/", SpectacularAPIView.as_view(), name="api-schema"),
     path(
         "api/docs/",

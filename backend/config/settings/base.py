@@ -136,6 +136,20 @@ AUTH_PASSWORD_VALIDATORS = [
 
 AUTH_USER_MODEL = "accounts.User"
 
+OTP_PROVIDER = env("OTP_PROVIDER", default="stub")
+OTP_STUB_CODE = env("OTP_STUB_CODE", default="123456")
+OTP_TTL_SECONDS = env.int("OTP_TTL_SECONDS", default=300)
+OTP_RESEND_COOLDOWN_SECONDS = env.int("OTP_RESEND_COOLDOWN_SECONDS", default=60)
+OTP_MAX_VERIFY_ATTEMPTS = env.int("OTP_MAX_VERIFY_ATTEMPTS", default=5)
+OTP_PHONE_RATE_LIMIT = env.int("OTP_PHONE_RATE_LIMIT", default=5)
+OTP_IP_RATE_LIMIT = env.int("OTP_IP_RATE_LIMIT", default=20)
+OTP_RATE_LIMIT_WINDOW_SECONDS = env.int("OTP_RATE_LIMIT_WINDOW_SECONDS", default=3600)
+OTP_HASH_SECRET = env("OTP_HASH_SECRET", default=SECRET_KEY)
+
+SMS_URL = env("SMS_URL", default="")
+SMS_API_KEY = env("SMS_API_KEY", default="")
+SMS_TIMEOUT_SECONDS = env.int("SMS_TIMEOUT_SECONDS", default=10)
+
 LANGUAGE_CODE = env("DEFAULT_LANGUAGE", default="ar")
 LANGUAGES = [
     ("ar", _("Arabic")),
@@ -152,8 +166,12 @@ MEDIA_ROOT = BASE_DIR / "media"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework.authentication.SessionAuthentication",
+    ],
     "DEFAULT_FILTER_BACKENDS": ["django_filters.rest_framework.DjangoFilterBackend"],
     "DEFAULT_PAGINATION_CLASS": "apps.common.pagination.StandardPageNumberPagination",
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "PAGE_SIZE": 25,
 }
@@ -161,8 +179,12 @@ REST_FRAMEWORK = {
 SPECTACULAR_SETTINGS = {
     "TITLE": "RoyalMarket API",
     "DESCRIPTION": "Backend API for RoyalMarket applications.",
+    "ENUM_NAME_OVERRIDES": {
+        "PreferredLanguageEnum": "apps.accounts.models.User.Language",
+    },
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    "SERVE_PERMISSIONS": ["rest_framework.permissions.AllowAny"],
 }
 
 _shared_log_processors: list[Processor] = [

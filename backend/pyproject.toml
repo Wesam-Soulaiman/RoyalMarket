@@ -22,6 +22,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "django-stubs>=5.2,<6",
+    "djangorestframework-stubs>=3.16,<4",
     "factory-boy>=3.3,<4",
     "freezegun>=1.5,<2",
     "mypy>=1.18,<2",
@@ -67,7 +68,7 @@ line-ending = "lf"
 
 [tool.mypy]
 python_version = "3.13"
-plugins = ["mypy_django_plugin.main"]
+plugins = ["mypy_django_plugin.main", "mypy_drf_plugin.main"]
 strict = true
 warn_unreachable = true
 exclude = ["migrations"]

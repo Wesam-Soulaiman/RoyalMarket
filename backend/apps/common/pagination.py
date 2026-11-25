@@ -1,7 +1,7 @@
-from rest_framework.pagination import PageNumberPagination  # type: ignore[import-untyped]
+from rest_framework.pagination import PageNumberPagination
 
 
-class StandardPageNumberPagination(PageNumberPagination):  # type: ignore[misc]
+class StandardPageNumberPagination(PageNumberPagination):
     page_size = 25
     page_size_query_param = "page_size"
     max_page_size = 100

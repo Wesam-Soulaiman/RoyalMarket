@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
 
 from apps.accounts.forms import UserChangeForm, UserCreationForm
-from apps.accounts.models import User
+from apps.accounts.models import CustomerProfile, EmployeeProfile, User
 
 
 @admin.register(User)
@@ -69,3 +69,33 @@ class UserAdmin(DjangoUserAdmin):  # type: ignore[type-arg]
             },
         ),
     )
+
+
+@admin.register(CustomerProfile)
+class CustomerProfileAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
+    list_display = ("user", "organization", "is_active", "created_at")
+    list_filter = ("organization", "is_active")
+    search_fields = ("user__phone_number", "user__full_name", "organization__name_ar")
+    autocomplete_fields = ("user", "organization")
+    readonly_fields = ("id", "created_at", "updated_at")
+
+
+@admin.register(EmployeeProfile)
+class EmployeeProfileAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
+    list_display = (
+        "employee_code",
+        "user",
+        "organization",
+        "branch",
+        "is_active",
+    )
+    list_filter = ("organization", "branch", "is_active")
+    search_fields = (
+        "employee_code",
+        "user__phone_number",
+        "user__full_name",
+        "job_title_ar",
+        "job_title_en",
+    )
+    autocomplete_fields = ("user", "organization", "branch")
+    readonly_fields = ("id", "created_at", "updated_at")

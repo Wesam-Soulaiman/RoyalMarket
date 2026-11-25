@@ -49,6 +49,7 @@ class Branch(TenantModel):
         Organization,
         on_delete=models.PROTECT,
         related_name="branches",
+        db_index=False,
     )
     name_ar = models.CharField(max_length=150)
     name_en = models.CharField(max_length=150)
@@ -102,6 +103,7 @@ class Warehouse(TenantModel):
         Organization,
         on_delete=models.PROTECT,
         related_name="warehouses",
+        db_index=False,
     )
     branch = models.ForeignKey(
         Branch,

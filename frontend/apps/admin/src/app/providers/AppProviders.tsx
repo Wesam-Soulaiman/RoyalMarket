@@ -11,6 +11,7 @@ import 'react-toastify/dist/ReactToastify.css';
 
 import { FullPageLoader } from '@/components/FullPageLoader';
 import { createRoyalMarketTheme } from '@/app/theme';
+import { useUiStore } from '@/store/uiStore';
 
 export function AppProviders({ children }: PropsWithChildren) {
   const [queryClient] = useState(
@@ -39,9 +40,10 @@ export function AppProviders({ children }: PropsWithChildren) {
 
 function LanguageDirectionProvider({ children }: PropsWithChildren) {
   const { i18n } = useTranslation();
+  const mode = useUiStore((state) => state.mode);
   const isRtl = i18n.resolvedLanguage !== 'en';
   const direction = isRtl ? 'rtl' : 'ltr';
-  const theme = useMemo(() => createRoyalMarketTheme(direction), [direction]);
+  const theme = useMemo(() => createRoyalMarketTheme(direction, mode), [direction, mode]);
   const stylisPlugins = useMemo<StylisPlugin[]>(
     () => (isRtl ? [prefixer, rtlPlugin] : [prefixer]),
     [isRtl],

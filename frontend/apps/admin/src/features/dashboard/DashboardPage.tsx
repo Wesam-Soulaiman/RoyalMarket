@@ -1,9 +1,11 @@
-import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded';
 import CategoryOutlinedIcon from '@mui/icons-material/CategoryOutlined';
+import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
 import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
 import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
 import LocalMallOutlinedIcon from '@mui/icons-material/LocalMallOutlined';
 import PaidOutlinedIcon from '@mui/icons-material/PaidOutlined';
+import QueryStatsRoundedIcon from '@mui/icons-material/QueryStatsRounded';
+import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 import SellOutlinedIcon from '@mui/icons-material/SellOutlined';
 import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined';
 import {
@@ -12,11 +14,13 @@ import {
   CardActionArea,
   CardContent,
   Chip,
+  Divider,
   Grid,
   Stack,
   Typography,
   type SvgIconProps,
 } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import type { ElementType } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
@@ -25,12 +29,43 @@ import { useCurrentUser } from '@/features/auth/useAuth';
 import { hasPermission, resolveMembership, useOrganizationStore } from '@/store/organizationStore';
 
 interface QuickLink {
-  title: string;
-  description: string;
+  titleKey: string;
+  descriptionKey: string;
   path: string;
   icon: ElementType<SvgIconProps>;
   permission: string;
 }
+
+const quickLinks: QuickLink[] = [
+  {
+    titleKey: 'categories',
+    descriptionKey: 'categoriesDescription',
+    path: '/catalog/categories',
+    icon: CategoryOutlinedIcon,
+    permission: 'catalog.view',
+  },
+  {
+    titleKey: 'brands',
+    descriptionKey: 'brandsDescription',
+    path: '/catalog/brands',
+    icon: SellOutlinedIcon,
+    permission: 'catalog.view',
+  },
+  {
+    titleKey: 'employees',
+    descriptionKey: 'employeesDescription',
+    path: '/access/employees',
+    icon: GroupsOutlinedIcon,
+    permission: 'employees.view',
+  },
+  {
+    titleKey: 'roles',
+    descriptionKey: 'rolesDescription',
+    path: '/access/roles',
+    icon: ShieldOutlinedIcon,
+    permission: 'roles.view',
+  },
+];
 
 export default function DashboardPage() {
   const { t, i18n } = useTranslation();
@@ -39,180 +74,220 @@ export default function DashboardPage() {
   const selectedOrganizationId = useOrganizationStore((state) => state.selectedOrganizationId);
   const membership = user ? resolveMembership(user, selectedOrganizationId) : null;
   const isArabic = i18n.resolvedLanguage !== 'en';
+  const displayName = user?.full_name.trim() || user?.phone_number || '';
   const storeName = membership
     ? isArabic
       ? membership.organization.name_ar
       : membership.organization.name_en
     : '';
-
-  const links: QuickLink[] = [
-    {
-      title: t('categories'),
-      description: isArabic ? 'بناء شجرة الأقسام المتداخلة' : 'Manage the nested category tree',
-      path: '/catalog/categories',
-      icon: CategoryOutlinedIcon,
-      permission: 'catalog.view',
-    },
-    {
-      title: t('brands'),
-      description: isArabic ? 'إدارة العلامات التجارية' : 'Manage product brands',
-      path: '/catalog/brands',
-      icon: SellOutlinedIcon,
-      permission: 'catalog.view',
-    },
-    {
-      title: t('employees'),
-      description: isArabic ? 'الحسابات وحالة الموظفين' : 'Employee accounts and status',
-      path: '/access/employees',
-      icon: GroupsOutlinedIcon,
-      permission: 'employees.view',
-    },
-    {
-      title: t('roles'),
-      description: isArabic
-        ? 'أدوار مخصصة وصلاحيات ديناميكية'
-        : 'Custom roles and dynamic permissions',
-      path: '/access/roles',
-      icon: ShieldOutlinedIcon,
-      permission: 'roles.view',
-    },
-  ];
-  const visibleLinks = links.filter((link) => hasPermission(membership, link.permission));
+  const visibleLinks = quickLinks.filter((link) => hasPermission(membership, link.permission));
 
   const stats = [
-    { label: t('orders'), value: '—', icon: LocalMallOutlinedIcon, color: '#3E7CC4' },
-    { label: t('sales'), value: '—', icon: PaidOutlinedIcon, color: '#4A9E72' },
-    { label: t('lowStock'), value: '—', icon: Inventory2OutlinedIcon, color: '#E8A33D' },
+    { labelKey: 'salesToday', icon: PaidOutlinedIcon, color: '#4A9E72' },
+    { labelKey: 'ordersToday', icon: LocalMallOutlinedIcon, color: '#3E7CC4' },
+    { labelKey: 'lowStock', icon: Inventory2OutlinedIcon, color: '#E8A33D' },
+    { labelKey: 'cashCollected', icon: ReceiptLongOutlinedIcon, color: '#9B72CF' },
+  ];
+
+  const readiness = [
+    { titleKey: 'authentication', descriptionKey: 'authenticationReady' },
+    { titleKey: 'permissions', descriptionKey: 'permissionsReady' },
+    { titleKey: 'catalogModule', descriptionKey: 'catalogNextStep', next: true },
   ];
 
   return (
     <Stack spacing={3}>
-      <Card
-        sx={{
-          borderRadius: 4,
-          color: 'common.white',
-          border: 0,
-          background: 'linear-gradient(120deg, #127A70 0%, #22B3A4 70%, #52CBBF 100%)',
-          position: 'relative',
-          overflow: 'hidden',
-        }}
+      <Stack
+        direction={{ xs: 'column', sm: 'row' }}
+        spacing={2}
+        sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between' }}
       >
-        <Box
-          aria-hidden="true"
-          sx={{
-            position: 'absolute',
-            width: 260,
-            height: 260,
-            borderRadius: '50%',
-            border: '48px solid rgba(255,255,255,.08)',
-            insetInlineEnd: -70,
-            top: -100,
-          }}
-        />
-        <CardContent sx={{ p: { xs: 3, md: 4 }, position: 'relative' }}>
-          <Chip
-            label={storeName}
-            sx={{ bgcolor: 'rgba(255,255,255,.16)', color: 'inherit', fontWeight: 700, mb: 2 }}
-          />
-          <Typography variant="h1" component="h2" sx={{ maxWidth: 660 }}>
-            {t('foundationReady')}
-          </Typography>
-          <Typography sx={{ mt: 1.25, opacity: 0.86, maxWidth: 700 }}>
-            {t('foundationDescription')}
-          </Typography>
-        </CardContent>
-      </Card>
-
-      <Box>
-        <Typography variant="h2" sx={{ mb: 2 }}>
-          {t('todayOverview')}
-        </Typography>
-        <Grid container spacing={2}>
-          {stats.map(({ label, value, icon: Icon, color }) => (
-            <Grid key={label} size={{ xs: 12, sm: 4 }}>
-              <Card sx={{ height: '100%', borderRadius: 3 }}>
-                <CardContent>
-                  <Stack
-                    direction="row"
-                    sx={{ justifyContent: 'space-between', alignItems: 'flex-start' }}
-                  >
-                    <Box>
-                      <Typography color="text.secondary" variant="body2">
-                        {label}
-                      </Typography>
-                      <Typography variant="h2" sx={{ mt: 1 }}>
-                        {value}
-                      </Typography>
-                    </Box>
-                    <Box
-                      sx={{
-                        width: 44,
-                        height: 44,
-                        borderRadius: 2.5,
-                        display: 'grid',
-                        placeItems: 'center',
-                        bgcolor: `${color}18`,
-                        color,
-                      }}
-                    >
-                      <Icon />
-                    </Box>
-                  </Stack>
-                  <Typography variant="caption" color="text.secondary">
-                    {t('pending')}
-                  </Typography>
-                </CardContent>
-              </Card>
-            </Grid>
-          ))}
-        </Grid>
-      </Box>
-
-      {visibleLinks.length > 0 && (
         <Box>
-          <Typography variant="h2" sx={{ mb: 2 }}>
-            {t('quickAccess')}
+          <Typography variant="h3" component="h2">
+            {t('greeting', { name: displayName })}
+          </Typography>
+          <Typography color="text.secondary" sx={{ mt: 0.5 }}>
+            {t('dashboardSubtitle', { store: storeName })}
+          </Typography>
+        </Box>
+        <Chip
+          icon={<CheckCircleRoundedIcon />}
+          label={t('systemConnected')}
+          color="success"
+          variant="outlined"
+          sx={{ alignSelf: { xs: 'flex-start', sm: 'center' }, fontWeight: 650 }}
+        />
+      </Stack>
+
+      <Grid container spacing={2}>
+        {stats.map(({ labelKey, icon: Icon, color }) => (
+          <Grid key={labelKey} size={{ xs: 12, sm: 6, xl: 3 }}>
+            <Card sx={{ height: '100%' }}>
+              <CardContent>
+                <Stack
+                  direction="row"
+                  sx={{ alignItems: 'flex-start', justifyContent: 'space-between' }}
+                >
+                  <Box>
+                    <Typography variant="body2" color="text.secondary">
+                      {t(labelKey)}
+                    </Typography>
+                    <Typography variant="h3" sx={{ mt: 1 }}>
+                      —
+                    </Typography>
+                  </Box>
+                  <Box
+                    sx={{
+                      width: 46,
+                      height: 46,
+                      borderRadius: 2.5,
+                      display: 'grid',
+                      placeItems: 'center',
+                      bgcolor: alpha(color, 0.12),
+                      color,
+                    }}
+                  >
+                    <Icon fontSize="small" />
+                  </Box>
+                </Stack>
+                <Typography variant="caption" color="text.secondary">
+                  {t('awaitingModuleData')}
+                </Typography>
+              </CardContent>
+            </Card>
+          </Grid>
+        ))}
+      </Grid>
+
+      <Grid container spacing={3}>
+        <Grid size={{ xs: 12, lg: 8 }}>
+          <Card sx={{ height: '100%', minHeight: 360 }}>
+            <CardContent sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+              <Box>
+                <Typography variant="h5">{t('salesActivity')}</Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                  {t('salesActivityDescription')}
+                </Typography>
+              </Box>
+              <Stack
+                spacing={1.25}
+                sx={{
+                  flex: 1,
+                  minHeight: 240,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  textAlign: 'center',
+                }}
+              >
+                <Box
+                  sx={{
+                    width: 64,
+                    height: 64,
+                    borderRadius: 3,
+                    display: 'grid',
+                    placeItems: 'center',
+                    bgcolor: (theme) => alpha(theme.palette.primary.main, 0.1),
+                    color: 'primary.main',
+                  }}
+                >
+                  <QueryStatsRoundedIcon fontSize="large" />
+                </Box>
+                <Typography variant="h6">{t('noSalesData')}</Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 420 }}>
+                  {t('noSalesDataHint')}
+                </Typography>
+              </Stack>
+            </CardContent>
+          </Card>
+        </Grid>
+
+        <Grid size={{ xs: 12, lg: 4 }}>
+          <Card sx={{ height: '100%' }}>
+            <CardContent>
+              <Typography variant="h5">{t('quickAccess')}</Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 2 }}>
+                {t('quickAccessDescription')}
+              </Typography>
+              <Stack divider={<Divider flexItem />}>
+                {visibleLinks.map(({ titleKey, descriptionKey, path, icon: Icon }) => (
+                  <CardActionArea
+                    key={path}
+                    onClick={() => void navigate(path)}
+                    sx={{ borderRadius: 2.5, px: 1, py: 1.25 }}
+                  >
+                    <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
+                      <Box
+                        sx={{
+                          width: 42,
+                          height: 42,
+                          flex: '0 0 auto',
+                          borderRadius: 2.25,
+                          display: 'grid',
+                          placeItems: 'center',
+                          bgcolor: (theme) => alpha(theme.palette.primary.main, 0.1),
+                          color: 'primary.main',
+                        }}
+                      >
+                        <Icon fontSize="small" />
+                      </Box>
+                      <Box sx={{ minWidth: 0 }}>
+                        <Typography variant="subtitle2">{t(titleKey)}</Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          {t(descriptionKey)}
+                        </Typography>
+                      </Box>
+                    </Stack>
+                  </CardActionArea>
+                ))}
+              </Stack>
+            </CardContent>
+          </Card>
+        </Grid>
+      </Grid>
+
+      <Card>
+        <CardContent>
+          <Typography variant="h5">{t('systemReadiness')}</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 2.5 }}>
+            {t('systemReadinessDescription')}
           </Typography>
           <Grid container spacing={2}>
-            {visibleLinks.map(({ title, description, path, icon: Icon }) => (
-              <Grid key={path} size={{ xs: 12, md: 6 }}>
-                <Card sx={{ height: '100%', borderRadius: 3 }}>
-                  <CardActionArea onClick={() => void navigate(path)} sx={{ height: '100%' }}>
-                    <CardContent>
-                      <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
-                        <Box
-                          sx={{
-                            width: 48,
-                            height: 48,
-                            flex: '0 0 auto',
-                            borderRadius: 3,
-                            bgcolor: 'primary.light',
-                            color: 'primary.dark',
-                            display: 'grid',
-                            placeItems: 'center',
-                          }}
-                        >
-                          <Icon />
-                        </Box>
-                        <Box sx={{ flex: 1 }}>
-                          <Typography variant="h3">{title}</Typography>
-                          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                            {description}
-                          </Typography>
-                        </Box>
-                        <ArrowForwardRoundedIcon
-                          sx={{ transform: isArabic ? 'rotate(180deg)' : 'none' }}
-                          color="action"
-                        />
-                      </Stack>
-                    </CardContent>
-                  </CardActionArea>
-                </Card>
+            {readiness.map(({ titleKey, descriptionKey, next }) => (
+              <Grid key={titleKey} size={{ xs: 12, md: 4 }}>
+                <Box
+                  sx={{
+                    height: '100%',
+                    p: 2,
+                    borderRadius: 3,
+                    border: '1px solid',
+                    borderColor: 'divider',
+                    bgcolor: next
+                      ? 'transparent'
+                      : (theme) => alpha(theme.palette.success.main, 0.06),
+                  }}
+                >
+                  <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 0.75 }}>
+                    <CheckCircleRoundedIcon
+                      color={next ? 'disabled' : 'success'}
+                      fontSize="small"
+                    />
+                    <Typography variant="subtitle1">{t(titleKey)}</Typography>
+                    <Chip
+                      size="small"
+                      label={t(next ? 'nextStep' : 'ready')}
+                      color={next ? 'default' : 'success'}
+                      variant="outlined"
+                    />
+                  </Stack>
+                  <Typography variant="body2" color="text.secondary">
+                    {t(descriptionKey)}
+                  </Typography>
+                </Box>
               </Grid>
             ))}
           </Grid>
-        </Box>
-      )}
+        </CardContent>
+      </Card>
     </Stack>
   );
 }

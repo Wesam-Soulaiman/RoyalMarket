@@ -1,17 +1,21 @@
 import AssignmentIndOutlinedIcon from '@mui/icons-material/AssignmentIndOutlined';
 import CategoryOutlinedIcon from '@mui/icons-material/CategoryOutlined';
+import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded';
+import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
 import DashboardOutlinedIcon from '@mui/icons-material/DashboardOutlined';
+import DarkModeRoundedIcon from '@mui/icons-material/DarkModeRounded';
 import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
+import LightModeRoundedIcon from '@mui/icons-material/LightModeRounded';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
 import MenuRoundedIcon from '@mui/icons-material/MenuRounded';
 import SellOutlinedIcon from '@mui/icons-material/SellOutlined';
 import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined';
+import StorefrontOutlinedIcon from '@mui/icons-material/StorefrontOutlined';
 import TranslateRoundedIcon from '@mui/icons-material/TranslateRounded';
 import {
-  AppBar,
   Avatar,
   Box,
-  Button,
+  ButtonBase,
   Divider,
   Drawer,
   IconButton,
@@ -23,34 +27,36 @@ import {
   MenuItem,
   Select,
   Stack,
-  Toolbar,
   Tooltip,
   Typography,
   useMediaQuery,
   useTheme,
   type SvgIconProps,
 } from '@mui/material';
-import { useMemo, useState, type ElementType, type MouseEvent } from 'react';
+import { alpha } from '@mui/material/styles';
+import { useMemo, useState, type ElementType, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 
-import { colors } from '@/app/theme';
 import { BrandMark } from '@/components/BrandMark';
 import { useCurrentUser, useLogout } from '@/features/auth/useAuth';
 import { hasPermission, resolveMembership, useOrganizationStore } from '@/store/organizationStore';
+import { useUiStore } from '@/store/uiStore';
 
-const drawerWidth = 278;
+const drawerWidth = 280;
+const miniDrawerWidth = 92;
+const headerHeight = 72;
 
 interface NavItem {
   labelKey: string;
   path: string;
   icon: ElementType<SvgIconProps>;
   permission?: string;
-  section?: string;
+  section: 'overview' | 'catalog' | 'access' | 'system';
 }
 
 const navItems: NavItem[] = [
-  { labelKey: 'dashboard', path: '/', icon: DashboardOutlinedIcon },
+  { labelKey: 'dashboard', path: '/', icon: DashboardOutlinedIcon, section: 'overview' },
   {
     labelKey: 'categories',
     path: '/catalog/categories',
@@ -88,10 +94,15 @@ const navItems: NavItem[] = [
   },
 ];
 
+interface SidebarProps {
+  compact: boolean;
+  headerAction?: ReactNode;
+  onNavigate?: () => void;
+}
+
 export default function AdminLayout() {
   const theme = useTheme();
   const desktop = useMediaQuery(theme.breakpoints.up('lg'));
-  const [mobileOpen, setMobileOpen] = useState(false);
   const [profileAnchor, setProfileAnchor] = useState<HTMLElement | null>(null);
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
@@ -100,8 +111,17 @@ export default function AdminLayout() {
   const logout = useLogout();
   const selectedOrganizationId = useOrganizationStore((state) => state.selectedOrganizationId);
   const selectOrganization = useOrganizationStore((state) => state.selectOrganization);
+  const mode = useUiStore((state) => state.mode);
+  const sidebarExpanded = useUiStore((state) => state.sidebarExpanded);
+  const mobileSidebarOpen = useUiStore((state) => state.mobileSidebarOpen);
+  const toggleMode = useUiStore((state) => state.toggleMode);
+  const toggleSidebar = useUiStore((state) => state.toggleSidebar);
+  const openMobileSidebar = useUiStore((state) => state.openMobileSidebar);
+  const closeMobileSidebar = useUiStore((state) => state.closeMobileSidebar);
   const membership = user ? resolveMembership(user, selectedOrganizationId) : null;
   const language = i18n.resolvedLanguage === 'en' ? 'en' : 'ar';
+  const compact = desktop && !sidebarExpanded;
+  const currentDrawerWidth = compact ? miniDrawerWidth : drawerWidth;
 
   const visibleItems = useMemo(
     () => navItems.filter((item) => !item.permission || hasPermission(membership, item.permission)),
@@ -110,7 +130,12 @@ export default function AdminLayout() {
 
   const displayName = user?.full_name.trim() || user?.phone_number || '';
   const initials = displayName.slice(0, 2).toUpperCase();
-  const activeLabel = visibleItems.find((item) =>
+  const storeName = membership
+    ? language === 'ar'
+      ? membership.organization.name_ar
+      : membership.organization.name_en
+    : '';
+  const activeItem = visibleItems.find((item) =>
     item.path === '/' ? location.pathname === '/' : location.pathname.startsWith(item.path),
   );
 
@@ -120,185 +145,353 @@ export default function AdminLayout() {
     void navigate('/login', { replace: true });
   };
 
-  const openProfileMenu = (event: MouseEvent<HTMLElement>) => setProfileAnchor(event.currentTarget);
+  const sidebarHeaderAction = (
+    <Tooltip title={t(sidebarExpanded ? 'collapseSidebar' : 'expandSidebar')}>
+      <IconButton size="small" onClick={toggleSidebar} aria-label={t('toggleSidebar')}>
+        {theme.direction === 'rtl' ? (
+          sidebarExpanded ? (
+            <ChevronRightRoundedIcon />
+          ) : (
+            <ChevronLeftRoundedIcon />
+          )
+        ) : sidebarExpanded ? (
+          <ChevronLeftRoundedIcon />
+        ) : (
+          <ChevronRightRoundedIcon />
+        )}
+      </IconButton>
+    </Tooltip>
+  );
 
-  const drawer = (
-    <Stack sx={{ height: '100%', bgcolor: 'background.paper' }}>
-      <Box sx={{ px: 2.5, py: 2.5 }}>
-        <BrandMark />
-      </Box>
+  const renderSidebar = ({ compact: isCompact, headerAction, onNavigate }: SidebarProps) => (
+    <Stack sx={{ height: '100%', minHeight: 0, bgcolor: 'background.paper' }}>
+      <Stack
+        direction="row"
+        sx={{
+          height: headerHeight,
+          flexShrink: 0,
+          px: isCompact ? 2 : 2.5,
+          alignItems: 'center',
+          justifyContent: isCompact ? 'center' : 'space-between',
+        }}
+      >
+        <BrandMark compact={isCompact} />
+        {!isCompact && headerAction}
+      </Stack>
       <Divider />
-      {user && user.employee_memberships.length > 1 && (
-        <Box sx={{ p: 2 }}>
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.75 }}>
-            {t('currentStore')}
-          </Typography>
-          <Select
-            fullWidth
-            size="small"
-            value={membership?.organization.id ?? ''}
-            onChange={(event) => selectOrganization(event.target.value)}
-          >
-            {user.employee_memberships.map((item) => (
-              <MenuItem key={item.organization.id} value={item.organization.id}>
-                {language === 'ar' ? item.organization.name_ar : item.organization.name_en}
-              </MenuItem>
-            ))}
-          </Select>
-        </Box>
-      )}
-      <List component="nav" sx={{ flex: 1, px: 1.5, py: 2, overflowY: 'auto' }}>
-        {visibleItems.map((item, index) => {
-          const Icon = item.icon;
-          const showSection = item.section && item.section !== visibleItems[index - 1]?.section;
-          return (
-            <Box key={item.path}>
-              {showSection && (
-                <Typography
-                  variant="overline"
-                  color="text.secondary"
-                  sx={{
-                    display: 'block',
-                    px: 1.5,
-                    pt: index === 0 ? 0 : 2,
-                    pb: 0.5,
-                    fontWeight: 700,
-                  }}
-                >
-                  {t(item.section ?? '')}
-                </Typography>
-              )}
-              <ListItemButton
-                component={NavLink}
-                to={item.path}
-                end={item.path === '/'}
-                onClick={() => setMobileOpen(false)}
+
+      {user && user.employee_memberships.length > 1 ? (
+        <Box sx={{ p: isCompact ? 1.5 : 2 }}>
+          {isCompact ? (
+            <Tooltip title={storeName} placement="right">
+              <Box
                 sx={{
-                  mb: 0.5,
+                  height: 46,
                   borderRadius: 2.5,
-                  color: 'text.secondary',
-                  '&.active': {
-                    bgcolor: 'primary.light',
-                    color: 'primary.dark',
-                    '& .MuiListItemIcon-root': { color: 'primary.main' },
-                  },
+                  bgcolor: (currentTheme) => alpha(currentTheme.palette.primary.main, 0.1),
+                  color: 'primary.main',
+                  display: 'grid',
+                  placeItems: 'center',
                 }}
               >
-                <ListItemIcon sx={{ minWidth: 42, color: 'inherit' }}>
-                  <Icon fontSize="small" />
-                </ListItemIcon>
+                <StorefrontOutlinedIcon fontSize="small" />
+              </Box>
+            </Tooltip>
+          ) : (
+            <>
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                sx={{ display: 'block', mb: 0.75 }}
+              >
+                {t('currentStore')}
+              </Typography>
+              <Select
+                fullWidth
+                size="small"
+                value={membership?.organization.id ?? ''}
+                onChange={(event) => selectOrganization(event.target.value)}
+              >
+                {user.employee_memberships.map((item) => (
+                  <MenuItem key={item.organization.id} value={item.organization.id}>
+                    {language === 'ar' ? item.organization.name_ar : item.organization.name_en}
+                  </MenuItem>
+                ))}
+              </Select>
+            </>
+          )}
+        </Box>
+      ) : (
+        <Box sx={{ px: isCompact ? 1.5 : 2, pt: 2 }}>
+          <Tooltip title={isCompact ? storeName : ''} placement="right">
+            <Stack
+              direction="row"
+              spacing={1.25}
+              sx={{
+                minHeight: 52,
+                px: isCompact ? 0 : 1.5,
+                alignItems: 'center',
+                justifyContent: isCompact ? 'center' : 'flex-start',
+                borderRadius: 2.5,
+                bgcolor: (currentTheme) => alpha(currentTheme.palette.primary.main, 0.09),
+                color: 'primary.dark',
+              }}
+            >
+              <StorefrontOutlinedIcon fontSize="small" />
+              {!isCompact && (
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography variant="caption" color="text.secondary">
+                    {t('currentStore')}
+                  </Typography>
+                  <Typography variant="subtitle2" noWrap>
+                    {storeName}
+                  </Typography>
+                </Box>
+              )}
+            </Stack>
+          </Tooltip>
+        </Box>
+      )}
+
+      <List component="nav" sx={{ flex: 1, minHeight: 0, px: 1.5, py: 2, overflowY: 'auto' }}>
+        {visibleItems.map((item, index) => {
+          const Icon = item.icon;
+          const showSection = item.section !== visibleItems[index - 1]?.section;
+          const navigationButton = (
+            <ListItemButton
+              component={NavLink}
+              to={item.path}
+              end={item.path === '/'}
+              onClick={onNavigate}
+              aria-label={isCompact ? t(item.labelKey) : undefined}
+              sx={{
+                minHeight: 48,
+                mb: 0.5,
+                px: isCompact ? 0 : 1.5,
+                justifyContent: isCompact ? 'center' : 'flex-start',
+                borderRadius: 2.5,
+                color: 'text.secondary',
+                '&:hover': {
+                  bgcolor: (currentTheme) => alpha(currentTheme.palette.primary.main, 0.07),
+                  color: 'text.primary',
+                },
+                '&.active': {
+                  bgcolor: (currentTheme) => alpha(currentTheme.palette.primary.main, 0.13),
+                  color: 'primary.dark',
+                  '&::before': {
+                    content: '""',
+                    position: 'absolute',
+                    insetInlineStart: 0,
+                    top: 10,
+                    bottom: 10,
+                    width: 3,
+                    borderRadius: 999,
+                    bgcolor: 'primary.main',
+                  },
+                  '& .MuiListItemIcon-root': { color: 'primary.main' },
+                },
+              }}
+            >
+              <ListItemIcon
+                sx={{ minWidth: isCompact ? 0 : 42, justifyContent: 'center', color: 'inherit' }}
+              >
+                <Icon fontSize="small" />
+              </ListItemIcon>
+              {!isCompact && (
                 <ListItemText
                   primary={t(item.labelKey)}
                   slotProps={{ primary: { sx: { fontWeight: 650 } } }}
                 />
-              </ListItemButton>
+              )}
+            </ListItemButton>
+          );
+
+          return (
+            <Box key={item.path}>
+              {showSection && !isCompact && (
+                <Typography
+                  variant="overline"
+                  color="text.secondary"
+                  sx={{ display: 'block', px: 1.5, pt: index === 0 ? 0 : 2, pb: 0.5 }}
+                >
+                  {t(item.section)}
+                </Typography>
+              )}
+              {isCompact ? (
+                <Tooltip title={t(item.labelKey)} placement="right">
+                  {navigationButton}
+                </Tooltip>
+              ) : (
+                navigationButton
+              )}
             </Box>
           );
         })}
       </List>
-      <Box sx={{ p: 2 }}>
-        <Box sx={{ bgcolor: 'primary.light', borderRadius: 3, p: 1.5 }}>
-          <Typography variant="caption" color="primary.dark" sx={{ fontWeight: 700 }}>
-            {membership?.organization.slug}
-          </Typography>
-          <Typography variant="body2" sx={{ mt: 0.25 }}>
-            {t('employeeCode')}: {membership?.employee_code}
-          </Typography>
-        </Box>
+
+      <Box sx={{ p: 1.5 }}>
+        <ButtonBase
+          onClick={(event) => setProfileAnchor(event.currentTarget)}
+          sx={{
+            width: '100%',
+            minHeight: 58,
+            px: isCompact ? 0 : 1,
+            borderRadius: 2.5,
+            justifyContent: isCompact ? 'center' : 'flex-start',
+            textAlign: 'start',
+            '&:hover': { bgcolor: 'action.hover' },
+          }}
+        >
+          <Avatar sx={{ width: 38, height: 38, bgcolor: 'primary.main', fontSize: 14 }}>
+            {initials}
+          </Avatar>
+          {!isCompact && (
+            <Box sx={{ minWidth: 0, mx: 1.25 }}>
+              <Typography variant="subtitle2" noWrap>
+                {displayName}
+              </Typography>
+              <Typography variant="caption" color="text.secondary" noWrap>
+                {membership?.employee_code}
+              </Typography>
+            </Box>
+          )}
+        </ButtonBase>
       </Box>
     </Stack>
   );
 
   return (
-    <Box sx={{ display: 'flex', minHeight: '100vh' }}>
-      <AppBar
-        position="fixed"
-        color="inherit"
-        elevation={0}
+    <Box sx={{ display: 'flex', minHeight: '100vh', bgcolor: 'background.default' }}>
+      <Box
+        component="nav"
         sx={{
-          width: { lg: `calc(100% - ${drawerWidth}px)` },
-          ml: { lg: `${drawerWidth}px` },
-          borderBottom: `1px solid ${colors.line}`,
-          bgcolor: 'rgba(255,255,255,.92)',
-          backdropFilter: 'blur(14px)',
+          display: { xs: 'none', lg: 'block' },
+          width: currentDrawerWidth,
+          flexShrink: 0,
+          transition: theme.transitions.create('width', {
+            duration: theme.transitions.duration.shorter,
+          }),
         }}
       >
-        <Toolbar sx={{ minHeight: { xs: 64, md: 72 } }}>
-          {!desktop && (
-            <IconButton edge="start" onClick={() => setMobileOpen(true)} aria-label={t('menu')}>
-              <MenuRoundedIcon />
-            </IconButton>
-          )}
-          <Typography variant="h3" component="h1" sx={{ flexGrow: 1, ml: 1 }}>
-            {activeLabel ? t(activeLabel.labelKey) : t('adminPanel')}
-          </Typography>
-          <Tooltip title={t('switchLanguage')}>
-            <IconButton onClick={() => void i18n.changeLanguage(language === 'ar' ? 'en' : 'ar')}>
-              <TranslateRoundedIcon fontSize="small" />
-            </IconButton>
-          </Tooltip>
-          <Button
-            color="inherit"
-            onClick={openProfileMenu}
-            sx={{ ml: 1, minWidth: 0, px: 0.75, borderRadius: 3 }}
-          >
-            <Avatar sx={{ width: 36, height: 36, bgcolor: 'primary.main', fontSize: 14 }}>
-              {initials}
-            </Avatar>
-            <Box sx={{ display: { xs: 'none', sm: 'block' }, textAlign: 'start', mx: 1 }}>
-              <Typography variant="body2" noWrap sx={{ fontWeight: 700, maxWidth: 180 }}>
-                {displayName}
-              </Typography>
-              <Typography variant="caption" color="text.secondary">
-                {membership?.employee_code}
-              </Typography>
-            </Box>
-          </Button>
-          <Menu
-            anchorEl={profileAnchor}
-            open={Boolean(profileAnchor)}
-            onClose={() => setProfileAnchor(null)}
-          >
-            <MenuItem onClick={() => void handleLogout()} disabled={logout.isPending}>
-              <ListItemIcon>
-                <LogoutRoundedIcon fontSize="small" />
-              </ListItemIcon>
-              {t('logout')}
-            </MenuItem>
-          </Menu>
-        </Toolbar>
-      </AppBar>
-
-      <Box component="nav" sx={{ width: { lg: drawerWidth }, flexShrink: { lg: 0 } }}>
         <Drawer
-          variant={desktop ? 'permanent' : 'temporary'}
-          open={desktop || mobileOpen}
-          onClose={() => setMobileOpen(false)}
-          ModalProps={{ keepMounted: true }}
+          variant="permanent"
+          open
           sx={{
             '& .MuiDrawer-paper': {
-              width: drawerWidth,
-              borderInlineEnd: `1px solid ${colors.line}`,
+              width: currentDrawerWidth,
+              overflowX: 'hidden',
+              borderInlineEnd: '1px solid',
+              borderColor: 'divider',
+              transition: theme.transitions.create('width', {
+                duration: theme.transitions.duration.shorter,
+              }),
             },
           }}
         >
-          {drawer}
+          {renderSidebar({ compact, headerAction: sidebarHeaderAction })}
         </Drawer>
       </Box>
 
-      <Box
-        component="main"
-        sx={{
-          flexGrow: 1,
-          width: { lg: `calc(100% - ${drawerWidth}px)` },
-          minWidth: 0,
-          pt: { xs: '64px', md: '72px' },
-        }}
+      <Drawer
+        variant="temporary"
+        open={mobileSidebarOpen}
+        onClose={closeMobileSidebar}
+        slotProps={{ root: { keepMounted: true } }}
+        sx={{ display: { xs: 'block', lg: 'none' }, '& .MuiDrawer-paper': { width: drawerWidth } }}
       >
+        {renderSidebar({
+          compact: false,
+          onNavigate: closeMobileSidebar,
+          headerAction: (
+            <IconButton size="small" onClick={closeMobileSidebar} aria-label={t('closeSidebar')}>
+              {theme.direction === 'rtl' ? <ChevronRightRoundedIcon /> : <ChevronLeftRoundedIcon />}
+            </IconButton>
+          ),
+        })}
+      </Drawer>
+
+      <Box component="main" sx={{ flex: 1, minWidth: 0 }}>
+        <Box
+          component="header"
+          sx={{
+            position: 'sticky',
+            top: 0,
+            zIndex: theme.zIndex.appBar,
+            height: headerHeight,
+            borderBottom: '1px solid',
+            borderColor: 'divider',
+            bgcolor: (currentTheme) => alpha(currentTheme.palette.background.paper, 0.88),
+            backdropFilter: 'blur(16px)',
+          }}
+        >
+          <Stack
+            direction="row"
+            spacing={1}
+            sx={{ height: '100%', px: { xs: 2, md: 3 }, alignItems: 'center' }}
+          >
+            <IconButton
+              onClick={openMobileSidebar}
+              aria-label={t('openSidebar')}
+              sx={{ display: { xs: 'inline-flex', lg: 'none' } }}
+            >
+              <MenuRoundedIcon />
+            </IconButton>
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+              <Typography variant="h5" component="h1" noWrap>
+                {activeItem ? t(activeItem.labelKey) : t('adminPanel')}
+              </Typography>
+              <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>
+                {storeName}
+              </Typography>
+            </Box>
+            <Tooltip title={t(mode === 'dark' ? 'lightMode' : 'darkMode')}>
+              <IconButton onClick={toggleMode} aria-label={t('toggleTheme')}>
+                {mode === 'dark' ? (
+                  <LightModeRoundedIcon fontSize="small" />
+                ) : (
+                  <DarkModeRoundedIcon fontSize="small" />
+                )}
+              </IconButton>
+            </Tooltip>
+            <Tooltip title={t('switchLanguage')}>
+              <IconButton
+                onClick={() => void i18n.changeLanguage(language === 'ar' ? 'en' : 'ar')}
+                aria-label={t('switchLanguage')}
+              >
+                <TranslateRoundedIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+            <ButtonBase
+              onClick={(event) => setProfileAnchor(event.currentTarget)}
+              aria-label={t('account')}
+              sx={{ ml: 0.5, borderRadius: 2.5, p: 0.5 }}
+            >
+              <Avatar sx={{ width: 36, height: 36, bgcolor: 'primary.main', fontSize: 14 }}>
+                {initials}
+              </Avatar>
+            </ButtonBase>
+          </Stack>
+        </Box>
+
         <Box sx={{ p: { xs: 2, sm: 3, xl: 4 }, maxWidth: 1600, mx: 'auto' }}>
           <Outlet />
         </Box>
       </Box>
+
+      <Menu
+        anchorEl={profileAnchor}
+        open={Boolean(profileAnchor)}
+        onClose={() => setProfileAnchor(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+      >
+        <MenuItem onClick={() => void handleLogout()} disabled={logout.isPending}>
+          <ListItemIcon>
+            <LogoutRoundedIcon fontSize="small" />
+          </ListItemIcon>
+          {t('logout')}
+        </MenuItem>
+      </Menu>
     </Box>
   );
 }

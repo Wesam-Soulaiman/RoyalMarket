@@ -1,67 +1,150 @@
-import { alpha, createTheme, type Direction } from '@mui/material/styles';
+import { alpha, createTheme, type Direction, type PaletteMode } from '@mui/material/styles';
 
 export const colors = {
   teal: '#22B3A4',
   tealDark: '#127A70',
   tealSoft: '#D3F0EC',
-  ink: '#1F2628',
-  inkMuted: '#556064',
-  line: '#E1E7E7',
-  background: '#F2F5F5',
+  ink: '#0F172A',
+  inkMuted: '#475569',
+  line: 'rgba(15,23,42,.08)',
+  background: '#F5F7FB',
   white: '#FFFFFF',
   amber: '#E8A33D',
   rose: '#D9645C',
   green: '#4A9E72',
 } as const;
 
-export function createRoyalMarketTheme(direction: Direction) {
+export function createRoyalMarketTheme(direction: Direction, mode: PaletteMode) {
+  const isDark = mode === 'dark';
+  const cardBorder = isDark ? 'rgba(255,255,255,.08)' : 'rgba(15,23,42,.08)';
+  const surface = isDark ? '#171B21' : colors.white;
+  const shadow = isDark ? '0 18px 45px rgba(0,0,0,.35)' : '0 16px 40px rgba(15,23,42,.08)';
+
   return createTheme({
     direction,
     palette: {
-      mode: 'light',
-      primary: { main: colors.teal, dark: colors.tealDark, light: colors.tealSoft },
-      secondary: { main: colors.ink },
+      mode,
+      primary: {
+        main: colors.teal,
+        dark: colors.tealDark,
+        light: isDark ? '#52CBBF' : colors.tealSoft,
+        contrastText: '#FFFFFF',
+      },
+      secondary: { main: '#9D9D6E' },
       success: { main: colors.green },
       warning: { main: colors.amber },
       error: { main: colors.rose },
-      background: { default: colors.background, paper: colors.white },
-      text: { primary: colors.ink, secondary: colors.inkMuted },
-      divider: colors.line,
+      info: { main: '#3E7CC4' },
+      background: { default: isDark ? '#0F1216' : colors.background, paper: surface },
+      text: {
+        primary: isDark ? '#F8FAFC' : colors.ink,
+        secondary: isDark ? '#CBD5E1' : colors.inkMuted,
+        disabled: isDark ? '#64748B' : '#94A3B8',
+      },
+      divider: isDark ? 'rgba(255,255,255,.10)' : colors.line,
     },
-    shape: { borderRadius: 11 },
+    shape: { borderRadius: 14 },
     typography: {
       fontFamily:
         direction === 'rtl'
           ? "'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, sans-serif"
           : "Outfit, 'Segoe UI', Arial, sans-serif",
-      h1: { fontSize: '2rem', fontWeight: 700, letterSpacing: '-0.025em' },
-      h2: { fontSize: '1.45rem', fontWeight: 700, letterSpacing: '-0.015em' },
-      h3: { fontSize: '1.1rem', fontWeight: 650 },
-      button: { fontWeight: 650, textTransform: 'none' },
+      h1: { fontSize: '2.5rem', lineHeight: 1.2, fontWeight: 700 },
+      h2: { fontSize: '2rem', lineHeight: 1.25, fontWeight: 700 },
+      h3: { fontSize: '1.625rem', lineHeight: 1.3, fontWeight: 700 },
+      h4: { fontSize: '1.375rem', lineHeight: 1.35, fontWeight: 700 },
+      h5: { fontSize: '1.125rem', lineHeight: 1.45, fontWeight: 650 },
+      h6: { fontSize: '1rem', lineHeight: 1.5, fontWeight: 650 },
+      body1: { fontSize: '1rem', lineHeight: 1.7 },
+      body2: { fontSize: '.875rem', lineHeight: 1.7 },
+      subtitle1: { fontSize: '1rem', lineHeight: 1.55, fontWeight: 650 },
+      subtitle2: { fontSize: '.875rem', lineHeight: 1.6, fontWeight: 650 },
+      caption: { fontSize: '.75rem', lineHeight: 1.6 },
+      overline: { fontSize: '.75rem', lineHeight: 1.6, fontWeight: 700, letterSpacing: '.08em' },
+      button: { fontWeight: 700, textTransform: 'none' },
     },
     components: {
       MuiCssBaseline: {
         styleOverrides: {
           '*, *::before, *::after': { boxSizing: 'border-box' },
-          body: { minWidth: 320, minHeight: '100vh' },
+          html: { width: '100%', minHeight: '100%', WebkitFontSmoothing: 'antialiased' },
+          body: {
+            minWidth: 320,
+            minHeight: '100vh',
+            margin: 0,
+            backgroundColor: isDark ? '#0F1216' : colors.background,
+          },
           '#root': { minHeight: '100vh' },
+          a: { color: 'inherit', textDecoration: 'none' },
           '::selection': { background: alpha(colors.teal, 0.22) },
+          '::-webkit-scrollbar': { width: 8, height: 8 },
+          '::-webkit-scrollbar-track': { backgroundColor: 'transparent' },
+          '::-webkit-scrollbar-thumb': {
+            borderRadius: 999,
+            backgroundColor: isDark ? 'rgba(255,255,255,.18)' : 'rgba(15,23,42,.20)',
+          },
         },
       },
       MuiButton: {
         defaultProps: { disableElevation: true },
-        styleOverrides: { root: { borderRadius: 10, minHeight: 42 } },
+        styleOverrides: {
+          root: {
+            borderRadius: 12,
+            minHeight: 42,
+            paddingInline: 18,
+            transition: 'background-color 180ms ease, box-shadow 180ms ease, transform 180ms ease',
+            '&:hover': { transform: 'translateY(-1px)' },
+          },
+        },
+      },
+      MuiIconButton: {
+        styleOverrides: {
+          root: { borderRadius: 12 },
+        },
+      },
+      MuiPaper: {
+        styleOverrides: {
+          root: {
+            position: 'relative',
+            backgroundImage: 'none',
+          },
+        },
       },
       MuiCard: {
         styleOverrides: {
           root: {
-            border: `1px solid ${colors.line}`,
-            boxShadow: '0 1px 2px rgba(31,38,40,.03), 0 6px 20px rgba(31,38,40,.05)',
+            borderRadius: 18,
+            backgroundImage: 'none',
+            backgroundColor: surface,
+            border: `1px solid ${cardBorder}`,
+            boxShadow: shadow,
+          },
+        },
+      },
+      MuiCardContent: {
+        styleOverrides: {
+          root: {
+            padding: 20,
+            '&:last-child': { paddingBottom: 20 },
+          },
+        },
+      },
+      MuiOutlinedInput: {
+        styleOverrides: {
+          root: {
+            borderRadius: 12,
+            backgroundColor: isDark ? 'rgba(255,255,255,.03)' : 'rgba(255,255,255,.9)',
           },
         },
       },
       MuiTextField: {
-        defaultProps: { size: 'small' },
+        defaultProps: { size: 'small', fullWidth: true },
+      },
+      MuiMenu: {
+        defaultProps: { slotProps: { paper: { elevation: 8 } } },
+      },
+      MuiTooltip: {
+        defaultProps: { arrow: true, enterDelay: 450 },
       },
     },
   });

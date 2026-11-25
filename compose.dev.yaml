@@ -1,4 +1,28 @@
 services:
+  admin:
+    build:
+      target: development
+    image: royalmarket-admin:development
+    command:
+      [
+        "npm",
+        "run",
+        "dev",
+        "--workspace",
+        "@royalmarket/admin",
+        "--",
+        "--host",
+        "0.0.0.0",
+      ]
+    environment:
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api/v1}
+      VITE_PROXY_TARGET: http://backend:8000
+    volumes:
+      - ./frontend:/workspace
+      - admin_node_modules:/workspace/node_modules
+    ports:
+      - "127.0.0.1:${ADMIN_PORT:-5173}:5173"
+
   backend:
     build:
       target: development
@@ -27,3 +51,6 @@ services:
   redis:
     ports:
       - "127.0.0.1:${REDIS_EXPOSED_PORT:-6379}:6379"
+
+volumes:
+  admin_node_modules:

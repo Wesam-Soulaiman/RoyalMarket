@@ -1,0 +1,195 @@
+import axios, { AxiosError, type AxiosRequestConfig } from 'axios';
+
+export interface OrganizationSummary {
+  id: string;
+  slug: string;
+  name_ar: string;
+  name_en: string;
+}
+
+export interface EmployeeMembership {
+  employee_id: string;
+  employee_code: string;
+  organization: OrganizationSummary;
+  branch_id: string | null;
+  permission_codes: string[];
+}
+
+export interface UserSession {
+  id: string;
+  phone_number: string;
+  full_name: string;
+  preferred_language: 'ar' | 'en';
+  is_phone_verified: boolean;
+  employee_memberships: EmployeeMembership[];
+}
+
+export interface OtpChallenge {
+  challenge_id: string;
+  expires_in: number;
+  resend_after: number;
+}
+
+export interface ApiErrorDetails {
+  status: number | null;
+  code: string;
+  message: string;
+  fields: Record<string, string[]>;
+  requestId: string | null;
+}
+
+interface CsrfResponse {
+  csrf_token: string;
+}
+
+interface ErrorEnvelope {
+  code?: unknown;
+  detail?: unknown;
+  message?: unknown;
+  errors?: unknown;
+  request_id?: unknown;
+  [key: string]: unknown;
+}
+
+const baseURL = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
+const unsafeMethods = new Set(['post', 'put', 'patch', 'delete']);
+let csrfToken: string | null = null;
+let csrfPromise: Promise<string> | null = null;
+
+const csrfClient = axios.create({
+  baseURL,
+  withCredentials: true,
+  timeout: 15_000,
+});
+
+export const apiClient = axios.create({
+  baseURL,
+  withCredentials: true,
+  timeout: 20_000,
+  headers: { Accept: 'application/json' },
+});
+
+export async function ensureCsrfToken(force = false): Promise<string> {
+  if (force) csrfToken = null;
+  if (csrfToken) return csrfToken;
+
+  csrfPromise ??= csrfClient.get<CsrfResponse>('/auth/csrf/').then(({ data }) => {
+    csrfToken = data.csrf_token;
+    return data.csrf_token;
+  });
+
+  try {
+    return await csrfPromise;
+  } finally {
+    csrfPromise = null;
+  }
+}
+
+apiClient.interceptors.request.use(async (config) => {
+  config.headers.set('Accept-Language', document.documentElement.lang || 'ar');
+  config.headers.set('X-Request-ID', crypto.randomUUID());
+
+  if (unsafeMethods.has((config.method ?? 'get').toLowerCase())) {
+    config.headers.set('X-CSRFToken', await ensureCsrfToken());
+  }
+
+  return config;
+});
+
+apiClient.interceptors.response.use(undefined, async (error: AxiosError) => {
+  if (error.response?.status === 403 && isCsrfFailure(error.response.data)) {
+    csrfToken = null;
+  }
+  return Promise.reject(error);
+});
+
+export const authApi = {
+  requestOtp: async (phoneNumber: string, language: 'ar' | 'en') => {
+    const response = await apiClient.post<OtpChallenge>('/auth/otp/request/', {
+      phone_number: phoneNumber,
+      language,
+    });
+    return response.data;
+  },
+  verifyOtp: async (challengeId: string, code: string) => {
+    const response = await apiClient.post<UserSession>('/auth/otp/verify/', {
+      challenge_id: challengeId,
+      code,
+    });
+    return response.data;
+  },
+  me: async () => {
+    const response = await apiClient.get<UserSession>('/auth/me/');
+    return response.data;
+  },
+  logout: async () => {
+    await apiClient.post('/auth/logout/');
+    csrfToken = null;
+  },
+};
+
+export function organizationPath(organizationId: string, path: string): string {
+  const normalizedPath = path.replace(/^\/+/, '');
+  return `/organizations/${organizationId}/${normalizedPath}`;
+}
+
+export function normalizeApiError(error: unknown): ApiErrorDetails {
+  if (!axios.isAxiosError(error)) {
+    return {
+      status: null,
+      code: 'unexpected_error',
+      message: error instanceof Error ? error.message : 'An unexpected error occurred.',
+      fields: {},
+      requestId: null,
+    };
+  }
+
+  const payload = isRecord(error.response?.data) ? (error.response?.data as ErrorEnvelope) : {};
+  const fields = extractFields(payload.errors ?? payload);
+  const detail = typeof payload.detail === 'string' ? payload.detail : null;
+  const message = typeof payload.message === 'string' ? payload.message : detail;
+
+  return {
+    status: error.response?.status ?? null,
+    code: typeof payload.code === 'string' ? payload.code : 'request_failed',
+    message: message ?? error.message,
+    fields,
+    requestId:
+      typeof payload.request_id === 'string'
+        ? payload.request_id
+        : ((error.response?.headers['x-request-id'] as string | undefined) ?? null),
+  };
+}
+
+export function isUnauthorized(error: unknown): boolean {
+  return axios.isAxiosError(error) && error.response?.status === 401;
+}
+
+export async function request<T>(config: AxiosRequestConfig): Promise<T> {
+  const response = await apiClient.request<T>(config);
+  return response.data;
+}
+
+function isCsrfFailure(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  return typeof value.detail === 'string' && value.detail.toLowerCase().includes('csrf');
+}
+
+function extractFields(value: unknown): Record<string, string[]> {
+  if (!isRecord(value)) return {};
+
+  return Object.fromEntries(
+    Object.entries(value).flatMap(([key, fieldValue]) => {
+      if (['code', 'detail', 'message', 'request_id', 'errors'].includes(key)) return [];
+      if (Array.isArray(fieldValue)) {
+        return [[key, fieldValue.map(String)]];
+      }
+      if (typeof fieldValue === 'string') return [[key, [fieldValue]]];
+      return [];
+    }),
+  );
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}

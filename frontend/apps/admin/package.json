@@ -1,0 +1,38 @@
+{
+  "name": "@royalmarket/admin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "tsc -b --pretty false",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@emotion/cache": "11.14.0",
+    "@emotion/react": "11.14.0",
+    "@emotion/styled": "11.14.1",
+    "@hookform/resolvers": "7.0.9",
+    "@mui/icons-material": "9.6.0",
+    "@mui/material": "9.6.0",
+    "@royalmarket/api-client": "*",
+    "@tanstack/react-query": "5.108.4",
+    "i18next": "27.2.7",
+    "i18next-browser-languagedetector": "8.3.1",
+    "i18next-http-backend": "4.1.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-hook-form": "7.92.0",
+    "react-i18next": "18.0.3",
+    "react-router-dom": "7.18.7",
+    "react-toastify": "11.2.0",
+    "stylis": "4.4.0",
+    "stylis-plugin-rtl": "2.1.1",
+    "zod": "4.6.7",
+    "zustand": "5.1.0"
+  }
+}

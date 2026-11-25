@@ -1,0 +1,85 @@
+/* eslint-disable react-refresh/only-export-components */
+import { lazy, Suspense } from 'react';
+import { createBrowserRouter } from 'react-router-dom';
+
+import AdminLayout from '@/app/layouts/AdminLayout';
+import {
+  RedirectIfAuthenticated,
+  RequireAuth,
+  RequireEmployeeMembership,
+  RequirePermission,
+} from '@/app/router/guards';
+import { FullPageLoader } from '@/components/FullPageLoader';
+import LoginPage from '@/features/auth/LoginPage';
+
+const DashboardPage = lazy(() => import('@/features/dashboard/DashboardPage'));
+const PlaceholderPage = lazy(() => import('@/features/shared/PlaceholderPage'));
+const NotFoundPage = lazy(() => import('@/features/shared/NotFoundPage'));
+
+const lazyPage = (page: React.ReactNode) => (
+  <Suspense fallback={<FullPageLoader />}>{page}</Suspense>
+);
+
+export const router = createBrowserRouter([
+  {
+    element: <RedirectIfAuthenticated />,
+    children: [{ path: '/login', element: <LoginPage /> }],
+  },
+  {
+    element: <RequireAuth />,
+    children: [
+      {
+        element: <RequireEmployeeMembership />,
+        children: [
+          {
+            element: <AdminLayout />,
+            children: [
+              { index: true, element: lazyPage(<DashboardPage />) },
+              {
+                element: <RequirePermission code="catalog.view" />,
+                children: [
+                  {
+                    path: '/catalog/categories',
+                    element: lazyPage(<PlaceholderPage titleKey="categories" />),
+                  },
+                  {
+                    path: '/catalog/brands',
+                    element: lazyPage(<PlaceholderPage titleKey="brands" />),
+                  },
+                ],
+              },
+              {
+                element: <RequirePermission code="employees.view" />,
+                children: [
+                  {
+                    path: '/access/employees',
+                    element: lazyPage(<PlaceholderPage titleKey="employees" />),
+                  },
+                ],
+              },
+              {
+                element: <RequirePermission code="roles.view" />,
+                children: [
+                  {
+                    path: '/access/roles',
+                    element: lazyPage(<PlaceholderPage titleKey="roles" />),
+                  },
+                ],
+              },
+              {
+                element: <RequirePermission code="audit.view" />,
+                children: [
+                  {
+                    path: '/system/audit',
+                    element: lazyPage(<PlaceholderPage titleKey="audit" />),
+                  },
+                ],
+              },
+              { path: '*', element: lazyPage(<NotFoundPage />) },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+]);

@@ -1,0 +1,77 @@
+import { CacheProvider } from '@emotion/react';
+import createCache, { type StylisPlugin } from '@emotion/cache';
+import { CssBaseline, ThemeProvider } from '@mui/material';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { prefixer } from 'stylis';
+import rtlPlugin from 'stylis-plugin-rtl';
+import { Suspense, useEffect, useMemo, useState, type PropsWithChildren } from 'react';
+import { useTranslation } from 'react-i18next';
+import { ToastContainer } from 'react-toastify';
+import 'react-toastify/dist/ReactToastify.css';
+
+import { FullPageLoader } from '@/components/FullPageLoader';
+import { createRoyalMarketTheme } from '@/app/theme';
+
+export function AppProviders({ children }: PropsWithChildren) {
+  const [queryClient] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: {
+            staleTime: 60_000,
+            gcTime: 10 * 60_000,
+            refetchOnWindowFocus: false,
+            retry: 1,
+          },
+          mutations: { retry: 0 },
+        },
+      }),
+  );
+
+  return (
+    <Suspense fallback={<FullPageLoader />}>
+      <LanguageDirectionProvider>
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      </LanguageDirectionProvider>
+    </Suspense>
+  );
+}
+
+function LanguageDirectionProvider({ children }: PropsWithChildren) {
+  const { i18n } = useTranslation();
+  const isRtl = i18n.resolvedLanguage !== 'en';
+  const direction = isRtl ? 'rtl' : 'ltr';
+  const theme = useMemo(() => createRoyalMarketTheme(direction), [direction]);
+  const stylisPlugins = useMemo<StylisPlugin[]>(
+    () => (isRtl ? [prefixer, rtlPlugin] : [prefixer]),
+    [isRtl],
+  );
+  const cache = useMemo(
+    () =>
+      createCache({
+        key: isRtl ? 'royalmarket-rtl' : 'royalmarket-ltr',
+        stylisPlugins,
+      }),
+    [isRtl, stylisPlugins],
+  );
+
+  useEffect(() => {
+    document.documentElement.lang = isRtl ? 'ar' : 'en';
+    document.documentElement.dir = direction;
+  }, [direction, isRtl]);
+
+  return (
+    <CacheProvider value={cache}>
+      <ThemeProvider theme={theme}>
+        <CssBaseline />
+        {children}
+        <ToastContainer
+          position={isRtl ? 'bottom-right' : 'bottom-left'}
+          rtl={isRtl}
+          autoClose={4500}
+          closeOnClick
+        />
+      </ThemeProvider>
+    </CacheProvider>
+  );
+}

@@ -1,10 +1,13 @@
 from django.urls import path
 
 from apps.access_control.api.views import (
+    EmployeeDetailView,
     EmployeeListView,
     EmployeeRoleDetailView,
     EmployeeRoleListCreateView,
+    EmployeeStatusView,
     PermissionListView,
+    RoleCopyView,
     RoleDetailView,
     RoleListCreateView,
     RolePermissionsView,
@@ -27,7 +30,22 @@ urlpatterns = [
         RoleStatusView.as_view(),
         name="role-status",
     ),
+    path(
+        "roles/<uuid:role_id>/copy/",
+        RoleCopyView.as_view(),
+        name="role-copy",
+    ),
     path("employees/", EmployeeListView.as_view(), name="employee-list"),
+    path(
+        "employees/<uuid:employee_id>/",
+        EmployeeDetailView.as_view(),
+        name="employee-detail",
+    ),
+    path(
+        "employees/<uuid:employee_id>/status/",
+        EmployeeStatusView.as_view(),
+        name="employee-status",
+    ),
     path(
         "employees/<uuid:employee_id>/roles/",
         EmployeeRoleListCreateView.as_view(),

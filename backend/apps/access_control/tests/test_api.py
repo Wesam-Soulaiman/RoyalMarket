@@ -18,6 +18,7 @@ from apps.organizations.services import OrganizationSetup, create_organization_w
 MANAGER_PERMISSIONS = (
     "audit.view",
     "employees.assign_roles",
+    "employees.manage",
     "employees.view",
     "roles.manage",
     "roles.view",
@@ -311,6 +312,154 @@ def test_employee_role_api_assigns_and_revokes_tenant_role() -> None:
 
 
 @pytest.mark.django_db
+def test_employee_api_creates_updates_and_changes_status() -> None:
+    _seed_permissions()
+    store = _store("royal-market")
+    other_store = _store("other-store")
+    manager, _manager_role = _manager(store)
+    client = Client()
+    client.force_login(manager.user)
+    list_url = reverse(
+        "access-control-api:employee-list",
+        kwargs={"organization_id": store.organization.id},
+    )
+
+    foreign_branch_response = _json_request(
+        client,
+        "post",
+        list_url,
+        {
+            "phone_number": "+963944880001",
+            "full_name": "Warehouse Employee",
+            "employee_code": "EMP-100",
+            "branch_id": str(other_store.branch.id),
+        },
+    )
+    assert foreign_branch_response.status_code == 404  # type: ignore[attr-defined]
+
+    create_response = _json_request(
+        client,
+        "post",
+        list_url,
+        {
+            "phone_number": "00963 944 880 001",
+            "full_name": "Warehouse Employee",
+            "employee_code": " emp-100 ",
+            "job_title_en": "Warehouse operator",
+        },
+    )
+    assert create_response.status_code == 201  # type: ignore[attr-defined]
+    employee_id = UUID(create_response.json()["id"])  # type: ignore[attr-defined]
+    assert create_response.json()["employee_code"] == "EMP-100"  # type: ignore[attr-defined]
+    assert create_response.json()["phone_number"] == "+963944880001"  # type: ignore[attr-defined]
+
+    duplicate_response = _json_request(
+        client,
+        "post",
+        list_url,
+        {
+            "phone_number": "+963944880001",
+            "full_name": "Duplicate",
+            "employee_code": "EMP-101",
+        },
+    )
+    assert duplicate_response.status_code == 400  # type: ignore[attr-defined]
+
+    detail_url = reverse(
+        "access-control-api:employee-detail",
+        kwargs={
+            "organization_id": store.organization.id,
+            "employee_id": employee_id,
+        },
+    )
+    patch_response = _json_request(
+        client,
+        "patch",
+        detail_url,
+        {"employee_code": "WH-100", "job_title_ar": "مسؤول مستودع"},
+    )
+    assert patch_response.status_code == 200  # type: ignore[attr-defined]
+    assert patch_response.json()["employee_code"] == "WH-100"  # type: ignore[attr-defined]
+
+    status_url = reverse(
+        "access-control-api:employee-status",
+        kwargs={
+            "organization_id": store.organization.id,
+            "employee_id": employee_id,
+        },
+    )
+    deactivate_response = _json_request(
+        client,
+        "put",
+        status_url,
+        {"is_active": False},
+    )
+    assert deactivate_response.status_code == 200  # type: ignore[attr-defined]
+    assert deactivate_response.json()["is_active"] is False  # type: ignore[attr-defined]
+    activate_response = _json_request(
+        client,
+        "put",
+        status_url,
+        {"is_active": True},
+    )
+    assert activate_response.status_code == 200  # type: ignore[attr-defined]
+    assert activate_response.json()["is_active"] is True  # type: ignore[attr-defined]
+
+    assert AuditLog.objects.filter(
+        actor=manager,
+        resource_id=str(employee_id),
+        action="accounts.employee.updated",
+    ).exists()
+    assert AuditLog.objects.filter(
+        actor=manager,
+        resource_id=str(employee_id),
+        action="accounts.employee.deactivated",
+    ).exists()
+
+
+@pytest.mark.django_db
+def test_role_copy_api_copies_permissions_and_audits_source() -> None:
+    _seed_permissions()
+    store = _store("royal-market")
+    manager, _manager_role = _manager(store)
+    source_role = create_role(
+        organization=store.organization,
+        name_ar="موظف المنتجات",
+        name_en="Product employee",
+        permission_codes=("products.update", "products.view"),
+    )
+    client = Client()
+    client.force_login(manager.user)
+    url = reverse(
+        "access-control-api:role-copy",
+        kwargs={
+            "organization_id": store.organization.id,
+            "role_id": source_role.id,
+        },
+    )
+
+    response = _json_request(
+        client,
+        "post",
+        url,
+        {"name_ar": "نسخة موظف المنتجات", "name_en": "Product employee copy"},
+    )
+
+    assert response.status_code == 201  # type: ignore[attr-defined]
+    copied_role_id = UUID(response.json()["id"])  # type: ignore[attr-defined]
+    assert response.json()["permission_codes"] == [  # type: ignore[attr-defined]
+        "products.update",
+        "products.view",
+    ]
+    assert AuditLog.objects.filter(
+        actor=manager,
+        action="access.role.copied",
+        resource_id=str(copied_role_id),
+        metadata__source_role_id=str(source_role.id),
+    ).exists()
+
+
+@pytest.mark.django_db
 def test_audit_api_is_paginated_filtered_and_tenant_scoped() -> None:
     _seed_permissions()
     store = _store("royal-market")
@@ -362,3 +511,25 @@ def test_api_cannot_deactivate_last_roles_manager() -> None:
     assert response.status_code == 400  # type: ignore[attr-defined]
     manager_role.refresh_from_db()
     assert manager_role.is_active
+
+
+@pytest.mark.django_db
+def test_api_cannot_deactivate_last_manager_employee() -> None:
+    _seed_permissions()
+    store = _store("royal-market")
+    manager, _manager_role = _manager(store)
+    client = Client()
+    client.force_login(manager.user)
+    url = reverse(
+        "access-control-api:employee-status",
+        kwargs={
+            "organization_id": store.organization.id,
+            "employee_id": manager.id,
+        },
+    )
+
+    response = _json_request(client, "put", url, {"is_active": False})
+
+    assert response.status_code == 400  # type: ignore[attr-defined]
+    manager.refresh_from_db()
+    assert manager.is_active

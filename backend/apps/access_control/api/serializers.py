@@ -4,6 +4,7 @@ from rest_framework import serializers
 
 from apps.access_control.models import EmployeeRole, Permission, Role
 from apps.accounts.models import EmployeeProfile
+from apps.accounts.validators import normalize_phone_number, phone_number_validator
 
 
 class PermissionSerializer(serializers.ModelSerializer[Permission]):
@@ -56,6 +57,21 @@ class RoleUpdateSerializer(serializers.Serializer[Any]):
     name_en = serializers.CharField(max_length=150, required=False)
     description_ar = serializers.CharField(required=False, allow_blank=True)
     description_en = serializers.CharField(required=False, allow_blank=True)
+
+
+class RoleCopySerializer(serializers.Serializer[Any]):
+    name_ar = serializers.CharField(max_length=150)
+    name_en = serializers.CharField(max_length=150)
+    description_ar = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+    )
+    description_en = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+    )
 
 
 class RolePermissionWriteSerializer(serializers.Serializer[Any]):
@@ -115,6 +131,33 @@ class EmployeeRoleSerializer(serializers.ModelSerializer[EmployeeRole]):
             "updated_at",
         )
         read_only_fields = fields
+
+
+class EmployeeCreateSerializer(serializers.Serializer[Any]):
+    phone_number = serializers.CharField(max_length=32)
+    full_name = serializers.CharField(max_length=150)
+    employee_code = serializers.CharField(max_length=50)
+    branch_id = serializers.UUIDField(required=False, allow_null=True)
+    job_title_ar = serializers.CharField(required=False, allow_blank=True, max_length=150)
+    job_title_en = serializers.CharField(required=False, allow_blank=True, max_length=150)
+    hired_at = serializers.DateField(required=False, allow_null=True)
+
+    def validate_phone_number(self, value: str) -> str:
+        normalized = normalize_phone_number(value)
+        phone_number_validator(normalized)
+        return normalized
+
+
+class EmployeeUpdateSerializer(serializers.Serializer[Any]):
+    employee_code = serializers.CharField(required=False, max_length=50)
+    branch_id = serializers.UUIDField(required=False, allow_null=True)
+    job_title_ar = serializers.CharField(required=False, allow_blank=True, max_length=150)
+    job_title_en = serializers.CharField(required=False, allow_blank=True, max_length=150)
+    hired_at = serializers.DateField(required=False, allow_null=True)
+
+
+class EmployeeStatusSerializer(serializers.Serializer[Any]):
+    is_active = serializers.BooleanField()
 
 
 class AssignEmployeeRoleSerializer(serializers.Serializer[Any]):

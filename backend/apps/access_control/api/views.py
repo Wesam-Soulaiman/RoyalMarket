@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Any, cast
 from uuid import UUID
 
@@ -16,9 +17,13 @@ from apps.access_control.api.base import (
 )
 from apps.access_control.api.serializers import (
     AssignEmployeeRoleSerializer,
+    EmployeeCreateSerializer,
     EmployeeRoleSerializer,
     EmployeeSerializer,
+    EmployeeStatusSerializer,
+    EmployeeUpdateSerializer,
     PermissionSerializer,
+    RoleCopySerializer,
     RolePermissionWriteSerializer,
     RoleSerializer,
     RoleStatusSerializer,
@@ -29,6 +34,7 @@ from apps.access_control.models import EmployeeRole, Permission, Role
 from apps.access_control.services import (
     activate_role,
     assign_role,
+    copy_role,
     create_role,
     deactivate_role,
     revoke_role_assignment,
@@ -36,7 +42,13 @@ from apps.access_control.services import (
     update_role,
 )
 from apps.accounts.models import EmployeeProfile
+from apps.accounts.services.profiles import (
+    create_employee_account,
+    set_employee_active,
+    update_employee_profile,
+)
 from apps.common.pagination import StandardPageNumberPagination
+from apps.organizations.models import Branch
 
 
 def _paginated_response(
@@ -235,8 +247,40 @@ class RoleStatusView(OrganizationAPIView):
         return Response(RoleSerializer(role).data)
 
 
+class RoleCopyView(OrganizationAPIView):
+    required_permissions = {"POST": "roles.manage"}
+
+    @extend_schema(
+        request=RoleCopySerializer,
+        responses={status.HTTP_201_CREATED: RoleSerializer},
+    )
+    def post(self, request: Request, organization_id: UUID, role_id: UUID) -> Response:
+        del organization_id
+        source_role = get_object_or_404(
+            Role,
+            id=role_id,
+            organization=self.organization,
+        )
+        serializer = RoleCopySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            role = copy_role(
+                source_role,
+                name_ar=cast(str, data["name_ar"]),
+                name_en=cast(str, data["name_en"]),
+                description_ar=cast(str | None, data.get("description_ar")),
+                description_en=cast(str | None, data.get("description_en")),
+                performed_by=self.employee_profile,
+                audit_context=audit_context_from_request(request),
+            )
+        except DjangoValidationError as exc:
+            raise_api_validation_error(exc)
+        return Response(RoleSerializer(role).data, status=status.HTTP_201_CREATED)
+
+
 class EmployeeListView(OrganizationAPIView):
-    required_permissions = {"GET": "employees.view"}
+    required_permissions = {"GET": "employees.view", "POST": "employees.manage"}
 
     @extend_schema(responses={status.HTTP_200_OK: EmployeeSerializer(many=True)})
     def get(self, request: Request, organization_id: UUID) -> Response:
@@ -260,6 +304,155 @@ class EmployeeListView(OrganizationAPIView):
             queryset=employees.order_by("employee_code", "id"),
             serializer_class=EmployeeSerializer,
         )
+
+    @extend_schema(
+        request=EmployeeCreateSerializer,
+        responses={status.HTTP_201_CREATED: EmployeeSerializer},
+    )
+    def post(self, request: Request, organization_id: UUID) -> Response:
+        del organization_id
+        serializer = EmployeeCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        branch_id = data.get("branch_id")
+        if branch_id is None:
+            branch = get_object_or_404(
+                Branch,
+                organization=self.organization,
+                is_default=True,
+                is_active=True,
+            )
+        else:
+            branch = get_object_or_404(
+                Branch,
+                id=branch_id,
+                organization=self.organization,
+                is_active=True,
+            )
+        try:
+            employee = create_employee_account(
+                phone_number=cast(str, data["phone_number"]),
+                full_name=cast(str, data["full_name"]),
+                organization=self.organization,
+                employee_code=cast(str, data["employee_code"]),
+                branch=branch,
+                job_title_ar=cast(str, data.get("job_title_ar", "")),
+                job_title_en=cast(str, data.get("job_title_en", "")),
+                hired_at=cast(date | None, data.get("hired_at")),
+                performed_by=self.employee_profile,
+                audit_context=audit_context_from_request(request),
+            )
+        except DjangoValidationError as exc:
+            raise_api_validation_error(exc)
+        return Response(
+            EmployeeSerializer(employee).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class EmployeeDetailView(OrganizationAPIView):
+    required_permissions = {"GET": "employees.view", "PATCH": "employees.manage"}
+
+    def _employee(self, employee_id: UUID) -> EmployeeProfile:
+        return get_object_or_404(
+            EmployeeProfile.objects.select_related("user", "branch"),
+            id=employee_id,
+            organization=self.organization,
+        )
+
+    @extend_schema(responses={status.HTTP_200_OK: EmployeeSerializer})
+    def get(
+        self,
+        request: Request,
+        organization_id: UUID,
+        employee_id: UUID,
+    ) -> Response:
+        del request, organization_id
+        return Response(EmployeeSerializer(self._employee(employee_id)).data)
+
+    @extend_schema(
+        request=EmployeeUpdateSerializer,
+        responses={status.HTTP_200_OK: EmployeeSerializer},
+    )
+    def patch(
+        self,
+        request: Request,
+        organization_id: UUID,
+        employee_id: UUID,
+    ) -> Response:
+        del organization_id
+        employee = self._employee(employee_id)
+        serializer = EmployeeUpdateSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        if "branch_id" not in data:
+            branch = employee.branch
+        elif data["branch_id"] is None:
+            branch = None
+        else:
+            branch = get_object_or_404(
+                Branch,
+                id=data["branch_id"],
+                organization=self.organization,
+                is_active=True,
+            )
+        try:
+            employee = update_employee_profile(
+                employee,
+                employee_code=cast(
+                    str,
+                    data.get("employee_code", employee.employee_code),
+                ),
+                branch=branch,
+                job_title_ar=cast(
+                    str,
+                    data.get("job_title_ar", employee.job_title_ar),
+                ),
+                job_title_en=cast(
+                    str,
+                    data.get("job_title_en", employee.job_title_en),
+                ),
+                hired_at=cast(date | None, data.get("hired_at", employee.hired_at)),
+                performed_by=self.employee_profile,
+                audit_context=audit_context_from_request(request),
+            )
+        except DjangoValidationError as exc:
+            raise_api_validation_error(exc)
+        return Response(EmployeeSerializer(employee).data)
+
+
+class EmployeeStatusView(OrganizationAPIView):
+    required_permissions = {"PUT": "employees.manage"}
+
+    @extend_schema(
+        request=EmployeeStatusSerializer,
+        responses={status.HTTP_200_OK: EmployeeSerializer},
+    )
+    def put(
+        self,
+        request: Request,
+        organization_id: UUID,
+        employee_id: UUID,
+    ) -> Response:
+        del organization_id
+        employee = get_object_or_404(
+            EmployeeProfile,
+            id=employee_id,
+            organization=self.organization,
+        )
+        serializer = EmployeeStatusSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            employee = set_employee_active(
+                employee,
+                is_active=cast(bool, serializer.validated_data["is_active"]),
+                performed_by=self.employee_profile,
+                audit_context=audit_context_from_request(request),
+            )
+        except DjangoValidationError as exc:
+            raise_api_validation_error(exc)
+        employee = EmployeeProfile.objects.select_related("user", "branch").get(pk=employee.pk)
+        return Response(EmployeeSerializer(employee).data)
 
 
 class EmployeeRoleListCreateView(OrganizationAPIView):

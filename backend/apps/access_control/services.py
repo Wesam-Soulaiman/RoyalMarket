@@ -45,7 +45,7 @@ def _organization_has_permission_holder(
     )
 
 
-def _ensure_roles_manager_exists(organization_id: UUID) -> None:
+def ensure_roles_manager_exists(organization_id: UUID) -> None:
     if not _organization_has_permission_holder(
         organization_id,
         MANAGE_ROLES_PERMISSION,
@@ -158,6 +158,51 @@ def update_role(
 
 
 @transaction.atomic
+def copy_role(
+    source_role: Role,
+    *,
+    name_ar: str,
+    name_en: str,
+    description_ar: str | None = None,
+    description_en: str | None = None,
+    performed_by: EmployeeProfile | None = None,
+    audit_context: AuditContext | None = None,
+) -> Role:
+    locked_organization = Organization.objects.select_for_update().get(
+        pk=source_role.organization_id
+    )
+    locked_source = Role.objects.select_for_update().get(
+        pk=source_role.pk,
+        organization=locked_organization,
+    )
+    permission_codes = list(
+        locked_source.role_permissions.filter(permission__is_active=True)
+        .order_by("permission__code")
+        .values_list("permission__code", flat=True)
+    )
+    copied_role = create_role(
+        organization=locked_organization,
+        name_ar=name_ar,
+        name_en=name_en,
+        description_ar=(locked_source.description_ar if description_ar is None else description_ar),
+        description_en=(locked_source.description_en if description_en is None else description_en),
+        permission_codes=permission_codes,
+        performed_by=performed_by,
+        audit_context=audit_context,
+    )
+    record_audit_event(
+        organization=locked_organization,
+        actor=performed_by,
+        action="access.role.copied",
+        resource_type=ROLE_RESOURCE_TYPE,
+        resource_id=copied_role.id,
+        metadata={"source_role_id": locked_source.id},
+        context=audit_context,
+    )
+    return copied_role
+
+
+@transaction.atomic
 def set_role_permissions(
     role: Role,
     permission_codes: Iterable[str],
@@ -208,7 +253,7 @@ def set_role_permissions(
     )
 
     if MANAGE_ROLES_PERMISSION in codes_to_remove:
-        _ensure_roles_manager_exists(locked_role.organization_id)
+        ensure_roles_manager_exists(locked_role.organization_id)
 
     if existing_codes != requested_codes:
         record_audit_event(
@@ -323,7 +368,7 @@ def revoke_role_assignment(
         permission__code=MANAGE_ROLES_PERMISSION,
         permission__is_active=True,
     ).exists():
-        _ensure_roles_manager_exists(locked_assignment.organization_id)
+        ensure_roles_manager_exists(locked_assignment.organization_id)
     record_audit_event(
         organization=locked_organization,
         actor=performed_by,
@@ -360,7 +405,7 @@ def deactivate_role(
         permission__code=MANAGE_ROLES_PERMISSION,
         permission__is_active=True,
     ).exists():
-        _ensure_roles_manager_exists(locked_role.organization_id)
+        ensure_roles_manager_exists(locked_role.organization_id)
     record_audit_event(
         organization=locked_organization,
         actor=performed_by,

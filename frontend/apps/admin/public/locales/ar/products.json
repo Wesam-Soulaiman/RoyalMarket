@@ -83,7 +83,16 @@
   "optionValueNameAr": "القيمة بالعربية",
   "optionValueNameEn": "القيمة بالإنجليزية",
   "optionValueCode": "رمز القيمة",
-  "colorHex": "لون Hex",
+  "colorHex": "اللون",
+  "colorPicker": {
+    "empty": "لم يتم اختيار لون",
+    "preview": "معاينة اللون",
+    "open": "فتح منتقي الألوان",
+    "close": "إغلاق منتقي الألوان",
+    "hex": "قيمة Hex",
+    "clear": "مسح اللون",
+    "done": "تم"
+  },
   "optionValueActive": "القيمة فعالة",
   "removeOptionValue": "حذف القيمة الجديدة",
   "hideExistingValueHint": "القيمة المحفوظة تُخفى ولا تُحذف.",

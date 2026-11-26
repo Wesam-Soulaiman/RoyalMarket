@@ -56,6 +56,7 @@ import {
   flattenCategoryTree,
 } from '@/features/catalog/categories/categoryTree';
 import { productQueryKey } from '@/features/catalog/products/productList';
+import { ProductColorPickerField } from '@/features/catalog/products/ProductColorPickerField';
 
 interface ProductFormDialogProps {
   organizationId: string;
@@ -1128,13 +1129,20 @@ function ProductOptionEditor({
                     />
                   </Grid>
                   <Grid size={{ xs: 12, sm: 6, md: 2 }}>
-                    <TextField
-                      label={t('colorHex')}
-                      dir="ltr"
-                      placeholder="#FACC15"
-                      error={Boolean(valueErrors?.colorHex)}
-                      helperText={valueErrors?.colorHex?.message ?? t('optional')}
-                      {...register(`options.${optionIndex}.values.${valueIndex}.colorHex`)}
+                    <Controller
+                      name={`options.${optionIndex}.values.${valueIndex}.colorHex`}
+                      control={control}
+                      render={({ field: input }) => (
+                        <ProductColorPickerField
+                          name={input.name}
+                          label={t('colorHex')}
+                          value={input.value}
+                          onChange={input.onChange}
+                          onBlur={input.onBlur}
+                          error={Boolean(valueErrors?.colorHex)}
+                          helperText={valueErrors?.colorHex?.message ?? t('optional')}
+                        />
+                      )}
                     />
                   </Grid>
                   <Grid size={{ xs: 8, md: 1 }}>

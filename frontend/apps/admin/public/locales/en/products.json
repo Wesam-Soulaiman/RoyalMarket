@@ -77,7 +77,16 @@
   "optionValueNameAr": "Arabic value",
   "optionValueNameEn": "English value",
   "optionValueCode": "Value code",
-  "colorHex": "Hex color",
+  "colorHex": "Color",
+  "colorPicker": {
+    "empty": "No color selected",
+    "preview": "Color preview",
+    "open": "Open color picker",
+    "close": "Close color picker",
+    "hex": "Hex value",
+    "clear": "Clear color",
+    "done": "Done"
+  },
   "optionValueActive": "Value is active",
   "removeOptionValue": "Remove new value",
   "hideExistingValueHint": "A saved value is hidden and is not deleted.",

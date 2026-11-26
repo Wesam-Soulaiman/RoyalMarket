@@ -1099,7 +1099,7 @@ function ProductOptionEditor({
             const valueErrors = optionErrors?.values?.[valueIndex];
             return (
               <Paper key={field.id} variant="outlined" sx={{ p: 1.5, bgcolor: 'action.hover' }}>
-                <Grid container spacing={1.25} sx={{ alignItems: 'center' }}>
+                <Grid container spacing={1.25} sx={{ alignItems: 'flex-start' }}>
                   <Grid size={{ xs: 12, md: 3 }}>
                     <TextField
                       label={t('optionValueNameAr')}
@@ -1145,7 +1145,10 @@ function ProductOptionEditor({
                       )}
                     />
                   </Grid>
-                  <Grid size={{ xs: 8, md: 1 }}>
+                  <Grid
+                    size={{ xs: 8, md: 1 }}
+                    sx={{ display: 'flex', minHeight: 56, alignItems: 'center' }}
+                  >
                     <Controller
                       name={`options.${optionIndex}.values.${valueIndex}.isActive`}
                       control={control}
@@ -1159,7 +1162,15 @@ function ProductOptionEditor({
                       )}
                     />
                   </Grid>
-                  <Grid size={{ xs: 4, md: 1 }} sx={{ textAlign: 'end' }}>
+                  <Grid
+                    size={{ xs: 4, md: 1 }}
+                    sx={{
+                      display: 'flex',
+                      minHeight: 56,
+                      alignItems: 'center',
+                      justifyContent: 'flex-end',
+                    }}
+                  >
                     <Tooltip title={value.id ? t('hideExistingValueHint') : t('removeOptionValue')}>
                       <span>
                         <IconButton

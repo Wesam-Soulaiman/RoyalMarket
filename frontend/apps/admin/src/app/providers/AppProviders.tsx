@@ -10,6 +10,7 @@ import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 
 import { FullPageLoader } from '@/components/FullPageLoader';
+import { RoyalSkeletonTheme } from '@/components/RoyalSkeletonTheme';
 import { createRoyalMarketTheme } from '@/app/theme';
 import { useUiStore } from '@/store/uiStore';
 
@@ -66,7 +67,9 @@ function LanguageDirectionProvider({ children }: PropsWithChildren) {
     <CacheProvider value={cache}>
       <ThemeProvider theme={theme}>
         <CssBaseline />
-        {children}
+        <RoyalSkeletonTheme direction={direction} mode={mode}>
+          {children}
+        </RoyalSkeletonTheme>
         <ToastContainer
           position={isRtl ? 'bottom-right' : 'bottom-left'}
           rtl={isRtl}

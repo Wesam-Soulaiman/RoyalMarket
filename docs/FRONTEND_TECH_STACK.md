@@ -55,6 +55,7 @@ Material UI
 | الخرائط | Leaflet + React Leaflet | عنوان الزبون والتوصيل |
 | الإشعارات | Firebase Web SDK | استقبال Push Notifications |
 | التنبيهات المرئية | React Toastify | رسائل النجاح والخطأ والتنبيه |
+| حالات التحميل | React Loading Skeleton | Skeleton متحرك ومتوافق مع الثيم وRTL |
 | PWA | vite-plugin-pwa | التثبيت وService Worker وWeb Manifest |
 | Realtime | WebSocket قياسي | استقبال أحداث الطلبات والتوصيل |
 | سطح المكتب للكاشير | Tauri عند الحاجة | الوصول المباشر إلى أجهزة الكاشير |
@@ -695,6 +696,7 @@ leaflet
 react-leaflet
 firebase
 react-toastify
+react-loading-skeleton
 vite-plugin-pwa
 ```
 

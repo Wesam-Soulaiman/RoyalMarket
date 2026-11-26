@@ -145,24 +145,6 @@ export default function AdminLayout() {
     void navigate('/login', { replace: true });
   };
 
-  const sidebarHeaderAction = (
-    <Tooltip title={t(sidebarExpanded ? 'collapseSidebar' : 'expandSidebar')}>
-      <IconButton size="small" onClick={toggleSidebar} aria-label={t('toggleSidebar')}>
-        {theme.direction === 'rtl' ? (
-          sidebarExpanded ? (
-            <ChevronRightRoundedIcon />
-          ) : (
-            <ChevronLeftRoundedIcon />
-          )
-        ) : sidebarExpanded ? (
-          <ChevronLeftRoundedIcon />
-        ) : (
-          <ChevronRightRoundedIcon />
-        )}
-      </IconButton>
-    </Tooltip>
-  );
-
   const renderSidebar = ({ compact: isCompact, headerAction, onNavigate }: SidebarProps) => (
     <Stack sx={{ height: '100%', minHeight: 0, bgcolor: 'background.paper' }}>
       <Stack
@@ -172,7 +154,7 @@ export default function AdminLayout() {
           flexShrink: 0,
           px: isCompact ? 2 : 2.5,
           alignItems: 'center',
-          justifyContent: isCompact ? 'center' : 'space-between',
+          justifyContent: isCompact ? 'center' : headerAction ? 'space-between' : 'flex-start',
         }}
       >
         <BrandMark compact={isCompact} />
@@ -388,7 +370,7 @@ export default function AdminLayout() {
             },
           }}
         >
-          {renderSidebar({ compact, headerAction: sidebarHeaderAction })}
+          {renderSidebar({ compact })}
         </Drawer>
       </Box>
 
@@ -429,13 +411,25 @@ export default function AdminLayout() {
             spacing={1}
             sx={{ height: '100%', px: { xs: 2, md: 3 }, alignItems: 'center' }}
           >
-            <IconButton
-              onClick={openMobileSidebar}
-              aria-label={t('openSidebar')}
-              sx={{ display: { xs: 'inline-flex', lg: 'none' } }}
+            <Tooltip
+              title={
+                desktop
+                  ? t(sidebarExpanded ? 'collapseSidebar' : 'expandSidebar')
+                  : t('openSidebar')
+              }
             >
-              <MenuRoundedIcon />
-            </IconButton>
+              <IconButton
+                onClick={desktop ? toggleSidebar : openMobileSidebar}
+                aria-label={
+                  desktop
+                    ? t(sidebarExpanded ? 'collapseSidebar' : 'expandSidebar')
+                    : t('openSidebar')
+                }
+                aria-expanded={desktop ? sidebarExpanded : mobileSidebarOpen}
+              >
+                <MenuRoundedIcon />
+              </IconButton>
+            </Tooltip>
             <Box sx={{ flex: 1, minWidth: 0 }}>
               <Typography variant="h5" component="h1" noWrap>
                 {activeItem ? t(activeItem.labelKey) : t('adminPanel')}

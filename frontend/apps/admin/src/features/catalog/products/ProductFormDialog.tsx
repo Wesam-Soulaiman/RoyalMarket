@@ -57,6 +57,7 @@ import {
 } from '@/features/catalog/categories/categoryTree';
 import { productQueryKey } from '@/features/catalog/products/productList';
 import { ProductColorPickerField } from '@/features/catalog/products/ProductColorPickerField';
+import { ProductImagesEditor } from '@/features/catalog/products/ProductImagesEditor';
 
 interface ProductFormDialogProps {
   organizationId: string;
@@ -637,6 +638,13 @@ export default function ProductFormDialog({
                 </Grid>
               </Grid>
             </Box>
+
+            <Divider />
+            {product ? (
+              <ProductImagesEditor organizationId={organizationId} product={product} />
+            ) : (
+              <Alert severity="info">{t('images.saveFirst')}</Alert>
+            )}
 
             <Divider />
             <Stack spacing={2}>

@@ -1,9 +1,19 @@
+from pathlib import Path
+
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
 from django.db import models
 from django.db.models.functions import Lower, Trim, Upper
 
 from apps.common.models import TenantModel
+
+
+def product_image_original_path(instance: "ProductImage", filename: str) -> str:
+    extension = Path(filename).suffix.lower() or ".bin"
+    return (
+        f"organizations/{instance.organization_id}/products/{instance.product_id}/"
+        f"images/{instance.id}/original{extension}"
+    )
 
 
 class Category(TenantModel):
@@ -277,6 +287,88 @@ class Product(TenantModel):
         if language == "en":
             return self.name_en or self.name_ar
         return self.name_ar or self.name_en
+
+
+class ProductImage(TenantModel):
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        PROCESSING = "processing", "Processing"
+        READY = "ready", "Ready"
+        FAILED = "failed", "Failed"
+
+    organization = models.ForeignKey(
+        "organizations.Organization",
+        on_delete=models.PROTECT,
+        related_name="product_images",
+        db_index=False,
+    )
+    product = models.ForeignKey(
+        Product,
+        on_delete=models.CASCADE,
+        related_name="images",
+        db_index=False,
+    )
+    original = models.ImageField(upload_to=product_image_original_path, max_length=500)
+    thumbnail = models.FileField(blank=True, max_length=500)
+    card = models.FileField(blank=True, max_length=500)
+    detail = models.FileField(blank=True, max_length=500)
+    alt_text_ar = models.CharField(max_length=180, blank=True)
+    alt_text_en = models.CharField(max_length=180, blank=True)
+    mime_type = models.CharField(max_length=50)
+    file_size = models.PositiveBigIntegerField()
+    original_width = models.PositiveIntegerField()
+    original_height = models.PositiveIntegerField()
+    thumbnail_width = models.PositiveIntegerField(default=0)
+    thumbnail_height = models.PositiveIntegerField(default=0)
+    card_width = models.PositiveIntegerField(default=0)
+    card_height = models.PositiveIntegerField(default=0)
+    detail_width = models.PositiveIntegerField(default=0)
+    detail_height = models.PositiveIntegerField(default=0)
+    sort_order = models.PositiveIntegerField(default=0)
+    is_primary = models.BooleanField(default=False)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING)
+    processing_error = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ("product_id", "sort_order", "created_at", "id")
+        indexes = [
+            models.Index(
+                fields=("organization", "product", "status", "sort_order", "id"),
+                name="catalog_img_list_idx",
+            ),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=("product",),
+                condition=models.Q(is_primary=True),
+                name="catalog_image_product_primary_uniq",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(original_width__gt=0) & models.Q(original_height__gt=0),
+                name="catalog_image_dimensions_positive",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(file_size__gt=0),
+                name="catalog_image_file_size_positive",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.product.name_ar} — {self.id}"
+
+    def clean(self) -> None:
+        super().clean()
+        self.alt_text_ar = self.alt_text_ar.strip()
+        self.alt_text_en = self.alt_text_en.strip()
+        self.mime_type = self.mime_type.strip().lower()
+        if (
+            self.organization_id
+            and self.product_id
+            and self.product.organization_id != self.organization_id
+        ):
+            raise ValidationError(
+                {"product": "The image product must belong to the same organization."}
+            )
 
 
 class ProductVariant(TenantModel):

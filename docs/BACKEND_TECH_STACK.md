@@ -434,7 +434,7 @@ created_at
 
 ### 11.1 Object Storage
 
-تخزن صور المنتجات وملفات Excel وPDF في خدمة S3-compatible. يمكن استخدام MinIO داخل بيئة التطوير، وخدمة مثل Cloudflare R2 أو Amazon S3 في الإنتاج.
+تخزن صور المنتجات وملفات Excel وPDF في خدمة S3-compatible. تستخدم بيئة التطوير Silo، وهو بديل متوافق مع MinIO API، وتبقى إعدادات Django قابلة للنقل إلى Cloudflare R2 أو Amazon S3 في الإنتاج.
 
 تتضمن مسارات الملفات `organization_id` لتجنب التداخل بين المؤسسات مستقبلًا.
 

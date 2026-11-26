@@ -149,7 +149,7 @@ SaaS والتوسعات المستقبلية
 
 - إنشاء `compose.yaml` و`compose.dev.yaml`.
 - إنشاء Dockerfile للـ Backend والواجهات.
-- إعداد PostgreSQL وRedis وMinIO محليًا.
+- إعداد PostgreSQL وRedis وSilo المتوافق مع MinIO API محليًا.
 - إعداد Nginx المبدئي.
 - إعداد pytest وVitest وPlaywright.
 - إعداد Ruff وmypy وESLint وPrettier.
@@ -234,7 +234,7 @@ docker compose -f compose.yaml -f compose.dev.yaml up --build
 - SKU والباركود المستقلان لكل Variant.
 - الوحدات ونوع البيع بالقطعة أو الوزن.
 - صور متعددة وترتيب الصورة الرئيسية.
-- تخزين الصور في MinIO/S3.
+- تخزين الصور في Silo/S3-compatible storage.
 - معالجة الصور في Celery وإنتاج WebP بأحجام Thumbnail وCard وDetail.
 - إضافة فهارس قاعدة البيانات وفق استعلامات الكتالوج والبحث الفعلية ومراجعتها بخطة الاستعلام.
 - العملتان USD وSYP.

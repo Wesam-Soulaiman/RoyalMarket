@@ -3,11 +3,13 @@ from typing import Any, cast
 from uuid import UUID
 
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.files.uploadedfile import UploadedFile
 from django.db.models import Prefetch, Q, QuerySet
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -25,11 +27,21 @@ from apps.catalog.api.serializers import (
     CategoryTreeNodeSerializer,
     CategoryUpdateSerializer,
     CategoryWriteSerializer,
+    ProductImageOrderSerializer,
+    ProductImageSerializer,
+    ProductImageUpdateSerializer,
+    ProductImageUploadSerializer,
     ProductSerializer,
     ProductUpdateSerializer,
     ProductWriteSerializer,
 )
-from apps.catalog.models import Brand, Category, Product, ProductVariantOptionValue
+from apps.catalog.image_services import (
+    create_product_image,
+    delete_product_image,
+    reorder_product_images,
+    update_product_image,
+)
+from apps.catalog.models import Brand, Category, Product, ProductImage, ProductVariantOptionValue
 from apps.catalog.services import (
     OptionSelectionInput,
     OptionValueInput,
@@ -459,6 +471,7 @@ class ProductListCreateView(OrganizationAPIView):
             Product.objects.filter(organization=self.organization)
             .select_related("category", "brand")
             .prefetch_related(
+                "images",
                 "options__values",
                 Prefetch(
                     "variants__option_value_links",
@@ -557,6 +570,7 @@ class ProductDetailView(OrganizationAPIView):
     def _product(self, product_id: UUID) -> Product:
         return get_object_or_404(
             Product.objects.select_related("category", "brand").prefetch_related(
+                "images",
                 "options__values",
                 Prefetch(
                     "variants__option_value_links",
@@ -680,6 +694,7 @@ class ProductStatusView(OrganizationAPIView):
             raise_api_validation_error(exc)
         product = get_object_or_404(
             Product.objects.select_related("category", "brand").prefetch_related(
+                "images",
                 "options__values",
                 Prefetch(
                     "variants__option_value_links",
@@ -692,3 +707,151 @@ class ProductStatusView(OrganizationAPIView):
             organization=self.organization,
         )
         return Response(ProductSerializer(product).data)
+
+
+class ProductImageListCreateView(OrganizationAPIView):
+    required_permissions = {"GET": "catalog.view", "POST": "catalog.manage"}
+    parser_classes = (MultiPartParser, FormParser)
+
+    def _product(self, product_id: UUID) -> Product:
+        return get_object_or_404(
+            Product,
+            id=product_id,
+            organization=self.organization,
+        )
+
+    @extend_schema(responses={status.HTTP_200_OK: ProductImageSerializer(many=True)})
+    def get(self, request: Request, organization_id: UUID, product_id: UUID) -> Response:
+        del request, organization_id
+        images = ProductImage.objects.filter(
+            organization=self.organization,
+            product=self._product(product_id),
+        ).order_by("sort_order", "created_at", "id")
+        return Response(ProductImageSerializer(images, many=True).data)
+
+    @extend_schema(
+        request=ProductImageUploadSerializer,
+        responses={status.HTTP_201_CREATED: ProductImageSerializer},
+    )
+    def post(self, request: Request, organization_id: UUID, product_id: UUID) -> Response:
+        del organization_id
+        serializer = ProductImageUploadSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            image = create_product_image(
+                product=self._product(product_id),
+                upload=cast(UploadedFile, data["image"]),
+                alt_text_ar=cast(str, data.get("alt_text_ar", "")),
+                alt_text_en=cast(str, data.get("alt_text_en", "")),
+                performed_by=self.employee_profile,
+                audit_context=audit_context_from_request(request),
+            )
+        except DjangoValidationError as exc:
+            raise_api_validation_error(exc)
+        return Response(ProductImageSerializer(image).data, status=status.HTTP_201_CREATED)
+
+
+class ProductImageDetailView(OrganizationAPIView):
+    required_permissions = {
+        "GET": "catalog.view",
+        "PATCH": "catalog.manage",
+        "DELETE": "catalog.manage",
+    }
+
+    def _image(self, product_id: UUID, image_id: UUID) -> ProductImage:
+        return get_object_or_404(
+            ProductImage.objects.select_related("product"),
+            id=image_id,
+            product_id=product_id,
+            organization=self.organization,
+        )
+
+    @extend_schema(responses={status.HTTP_200_OK: ProductImageSerializer})
+    def get(
+        self,
+        request: Request,
+        organization_id: UUID,
+        product_id: UUID,
+        image_id: UUID,
+    ) -> Response:
+        del request, organization_id
+        return Response(ProductImageSerializer(self._image(product_id, image_id)).data)
+
+    @extend_schema(
+        request=ProductImageUpdateSerializer,
+        responses={status.HTTP_200_OK: ProductImageSerializer},
+    )
+    def patch(
+        self,
+        request: Request,
+        organization_id: UUID,
+        product_id: UUID,
+        image_id: UUID,
+    ) -> Response:
+        del organization_id
+        serializer = ProductImageUpdateSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            image = update_product_image(
+                self._image(product_id, image_id),
+                alt_text_ar=cast(str | None, data.get("alt_text_ar")),
+                alt_text_en=cast(str | None, data.get("alt_text_en")),
+                sort_order=cast(int | None, data.get("sort_order")),
+                make_primary=cast(bool, data.get("is_primary", False)),
+                performed_by=self.employee_profile,
+                audit_context=audit_context_from_request(request),
+            )
+        except DjangoValidationError as exc:
+            raise_api_validation_error(exc)
+        return Response(ProductImageSerializer(image).data)
+
+    @extend_schema(responses={status.HTTP_204_NO_CONTENT: None})
+    def delete(
+        self,
+        request: Request,
+        organization_id: UUID,
+        product_id: UUID,
+        image_id: UUID,
+    ) -> Response:
+        del organization_id
+        try:
+            delete_product_image(
+                self._image(product_id, image_id),
+                performed_by=self.employee_profile,
+                audit_context=audit_context_from_request(request),
+            )
+        except DjangoValidationError as exc:
+            raise_api_validation_error(exc)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ProductImageOrderView(OrganizationAPIView):
+    required_permissions = {"PUT": "catalog.manage"}
+
+    @extend_schema(
+        request=ProductImageOrderSerializer,
+        responses={status.HTTP_200_OK: ProductImageSerializer(many=True)},
+    )
+    def put(self, request: Request, organization_id: UUID, product_id: UUID) -> Response:
+        del organization_id
+        product = get_object_or_404(
+            Product,
+            id=product_id,
+            organization=self.organization,
+        )
+        serializer = ProductImageOrderSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            images = reorder_product_images(
+                product,
+                image_ids=cast(list[UUID], data["image_ids"]),
+                primary_image_id=cast(UUID | None, data.get("primary_image_id")),
+                performed_by=self.employee_profile,
+                audit_context=audit_context_from_request(request),
+            )
+        except DjangoValidationError as exc:
+            raise_api_validation_error(exc)
+        return Response(ProductImageSerializer(images, many=True).data)

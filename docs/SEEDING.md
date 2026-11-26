@@ -43,6 +43,14 @@ docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen 
 docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_products
 ```
 
+لإضافة صورة تجريبية مولدة محليًا لكل منتج دون استبدال أي صورة موجودة:
+
+```powershell
+docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_product_images
+```
+
+ينشئ `seed_product_images` الصور المفقودة فقط، ثم يرسلها إلى عامل Celery لإنتاج نسخ WebP. يمكن تشغيله أكثر من مرة بأمان.
+
 يشغّل `seed_products` بذور الأقسام والعلامات التجارية المطلوبة أولًا، ثم ينشئ المنتج ومتغيراته داخل `royal-market`. يمكن استهداف متجر آخر باستخدام `--organization-slug=other-store`.
 
 ينشئ الأمر أيضًا خصائص المنتج التجريبية لسائل جلي نورا: الرائحة بقيمتي ليمون وتفاح، واللون بقيمتي أصفر وأخضر، ثم يربط المتغيرات المزروعة بليمون وأصفر. إذا كانت للمنتج خصائص موجودة أو متغيرات فعالة لا يغطيها Seeder، يتركها دون تغيير حمايةً لتعديلات الموظفين.

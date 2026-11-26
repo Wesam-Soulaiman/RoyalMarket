@@ -317,6 +317,12 @@ export default function ProductsPage() {
                       ? product.brand.name_ar
                       : product.brand.name_en
                     : null;
+                  const primaryImage =
+                    product.images.find(
+                      (image) =>
+                        image.is_primary && image.status === 'ready' && image.thumbnail_url,
+                    ) ??
+                    product.images.find((image) => image.status === 'ready' && image.thumbnail_url);
                   return (
                     <Grid key={product.id} size={{ xs: 12, md: 6, xl: 4 }}>
                       <Card
@@ -347,7 +353,23 @@ export default function ProductsPage() {
                                   color: 'primary.main',
                                 }}
                               >
-                                <Inventory2OutlinedIcon />
+                                {primaryImage?.thumbnail_url ? (
+                                  <Box
+                                    component="img"
+                                    src={primaryImage.thumbnail_url}
+                                    alt={
+                                      (isArabic
+                                        ? primaryImage.alt_text_ar
+                                        : primaryImage.alt_text_en) || primaryName
+                                    }
+                                    loading="lazy"
+                                    width={primaryImage.thumbnail_width}
+                                    height={primaryImage.thumbnail_height}
+                                    sx={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                                  />
+                                ) : (
+                                  <Inventory2OutlinedIcon />
+                                )}
                               </Box>
                               <Box sx={{ minWidth: 0, flex: 1 }}>
                                 <Typography variant="subtitle1" noWrap>

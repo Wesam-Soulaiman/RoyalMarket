@@ -7,6 +7,7 @@ from apps.catalog.models import (
     Brand,
     Category,
     Product,
+    ProductImage,
     ProductOption,
     ProductVariant,
     ProductVariantOptionValue,
@@ -232,3 +233,29 @@ def test_seed_products_targets_only_selected_tenant_and_creates_weight_item() ->
     assert apples.sale_type == ProductVariant.SaleType.WEIGHT
     assert apples.unit == ProductVariant.Unit.KILOGRAM
     assert not Product.objects.filter(organization=other_store.organization).exists()
+
+
+@pytest.mark.django_db
+def test_seed_product_images_is_idempotent() -> None:
+    store = create_organization_with_defaults(
+        organization_name_ar="رويال ماركت",
+        organization_name_en="Royal Market",
+        organization_slug="royal-market",
+        branch_name_ar="الفرع الرئيسي",
+        branch_name_en="Main Branch",
+        branch_code="MAIN",
+        warehouse_name_ar="المستودع الرئيسي",
+        warehouse_name_en="Main Warehouse",
+        warehouse_code="MAIN-WH",
+    )
+    first_output = StringIO()
+    second_output = StringIO()
+
+    call_command("seed_product_images", stdout=first_output)
+    image_count = ProductImage.objects.filter(organization=store.organization).count()
+    call_command("seed_product_images", stdout=second_output)
+
+    assert image_count == len(PRODUCT_SEEDS)
+    assert ProductImage.objects.filter(organization=store.organization).count() == image_count
+    assert f"{len(PRODUCT_SEEDS)} created" in first_output.getvalue()
+    assert "0 created" in second_output.getvalue()

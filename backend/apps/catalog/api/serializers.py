@@ -3,10 +3,12 @@ from typing import Any
 
 from rest_framework import serializers
 
+from apps.catalog.media import public_media_url
 from apps.catalog.models import (
     Brand,
     Category,
     Product,
+    ProductImage,
     ProductOption,
     ProductOptionValue,
     ProductVariant,
@@ -210,11 +212,55 @@ class ProductVariantSerializer(serializers.ModelSerializer[ProductVariant]):
         read_only_fields = fields
 
 
+class ProductImageSerializer(serializers.ModelSerializer[ProductImage]):
+    thumbnail_url = serializers.SerializerMethodField()
+    card_url = serializers.SerializerMethodField()
+    detail_url = serializers.SerializerMethodField()
+
+    def get_thumbnail_url(self, obj: ProductImage) -> str | None:
+        return public_media_url(obj.thumbnail.name)
+
+    def get_card_url(self, obj: ProductImage) -> str | None:
+        return public_media_url(obj.card.name)
+
+    def get_detail_url(self, obj: ProductImage) -> str | None:
+        return public_media_url(obj.detail.name)
+
+    class Meta:
+        model = ProductImage
+        fields = (
+            "id",
+            "alt_text_ar",
+            "alt_text_en",
+            "mime_type",
+            "file_size",
+            "original_width",
+            "original_height",
+            "thumbnail_url",
+            "thumbnail_width",
+            "thumbnail_height",
+            "card_url",
+            "card_width",
+            "card_height",
+            "detail_url",
+            "detail_width",
+            "detail_height",
+            "sort_order",
+            "is_primary",
+            "status",
+            "processing_error",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = fields
+
+
 class ProductSerializer(serializers.ModelSerializer[Product]):
     category = CategorySummarySerializer(read_only=True)
     brand = BrandSummarySerializer(read_only=True)
     variants = ProductVariantSerializer(many=True, read_only=True)
     options = ProductOptionSerializer(many=True, read_only=True)
+    images = ProductImageSerializer(many=True, read_only=True)
 
     class Meta:
         model = Product
@@ -231,10 +277,32 @@ class ProductSerializer(serializers.ModelSerializer[Product]):
             "is_active",
             "options",
             "variants",
+            "images",
             "created_at",
             "updated_at",
         )
         read_only_fields = fields
+
+
+class ProductImageUploadSerializer(serializers.Serializer[Any]):
+    image = serializers.ImageField(write_only=True)
+    alt_text_ar = serializers.CharField(required=False, allow_blank=True, max_length=180)
+    alt_text_en = serializers.CharField(required=False, allow_blank=True, max_length=180)
+
+
+class ProductImageUpdateSerializer(serializers.Serializer[Any]):
+    alt_text_ar = serializers.CharField(required=False, allow_blank=True, max_length=180)
+    alt_text_en = serializers.CharField(required=False, allow_blank=True, max_length=180)
+    sort_order = serializers.IntegerField(required=False, min_value=0)
+    is_primary = serializers.BooleanField(required=False)
+
+
+class ProductImageOrderSerializer(serializers.Serializer[Any]):
+    image_ids = serializers.ListField(
+        child=serializers.UUIDField(),
+        allow_empty=False,
+    )
+    primary_image_id = serializers.UUIDField(required=False, allow_null=True)
 
 
 class OptionSelectionWriteSerializer(serializers.Serializer[Any]):

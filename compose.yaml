@@ -49,6 +49,25 @@ services:
     networks:
       - royalmarket
 
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: production
+    image: royalmarket-backend:${APP_ENV:-development}
+    command: ["celery", "-A", "config", "worker", "--loglevel=INFO"]
+    env_file:
+      - .env
+    environment:
+      DJANGO_SETTINGS_MODULE: ${DJANGO_SETTINGS_MODULE:-config.settings.production}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - royalmarket
+
   postgres:
     image: postgres:18-alpine
     environment:

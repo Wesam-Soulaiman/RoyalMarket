@@ -4,6 +4,7 @@ from apps.catalog.models import (
     Brand,
     Category,
     Product,
+    ProductImage,
     ProductOption,
     ProductOptionValue,
     ProductVariant,
@@ -101,6 +102,23 @@ class ProductVariantAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
     list_filter = ("organization", "is_active", "unit", "sale_currency")
     search_fields = ("name_ar", "name_en", "sku", "barcode", "product__name_ar")
     readonly_fields = tuple(field.name for field in ProductVariant._meta.fields)
+
+    def has_add_permission(self, request: object) -> bool:
+        return False
+
+    def has_change_permission(self, request: object, obj: object | None = None) -> bool:
+        return False
+
+    def has_delete_permission(self, request: object, obj: object | None = None) -> bool:
+        return False
+
+
+@admin.register(ProductImage)
+class ProductImageAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
+    list_display = ("product", "status", "is_primary", "sort_order", "organization")
+    list_filter = ("organization", "status", "is_primary")
+    search_fields = ("product__name_ar", "product__name_en", "alt_text_ar", "alt_text_en")
+    readonly_fields = tuple(field.name for field in ProductImage._meta.fields)
 
     def has_add_permission(self, request: object) -> bool:
         return False

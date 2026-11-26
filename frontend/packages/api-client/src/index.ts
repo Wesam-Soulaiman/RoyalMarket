@@ -103,6 +103,7 @@ export interface BrandListParams {
 export type ProductUnit = 'piece' | 'box' | 'kilogram' | 'gram' | 'liter';
 export type ProductSaleType = 'unit' | 'weight';
 export type ProductCurrency = 'USD' | 'SYP';
+export type ProductImageStatus = 'pending' | 'processing' | 'ready' | 'failed';
 
 export interface CatalogSummary {
   id: string;
@@ -166,6 +167,31 @@ export interface VariantOptionSelection {
   color_hex: string;
 }
 
+export interface ProductImage {
+  id: string;
+  alt_text_ar: string;
+  alt_text_en: string;
+  mime_type: string;
+  file_size: number;
+  original_width: number;
+  original_height: number;
+  thumbnail_url: string | null;
+  thumbnail_width: number;
+  thumbnail_height: number;
+  card_url: string | null;
+  card_width: number;
+  card_height: number;
+  detail_url: string | null;
+  detail_width: number;
+  detail_height: number;
+  sort_order: number;
+  is_primary: boolean;
+  status: ProductImageStatus;
+  processing_error: string;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface Product {
   id: string;
   category: CatalogSummary;
@@ -179,6 +205,7 @@ export interface Product {
   is_active: boolean;
   options: ProductOption[];
   variants: ProductVariant[];
+  images: ProductImage[];
   created_at: string;
   updated_at: string;
 }
@@ -252,6 +279,13 @@ export interface ProductListParams {
   is_active?: boolean;
   category_id?: string;
   brand_id?: string;
+}
+
+export interface ProductImageUpdatePayload {
+  alt_text_ar?: string;
+  alt_text_en?: string;
+  sort_order?: number;
+  is_primary?: boolean;
 }
 
 export interface PaginatedResponse<T> {
@@ -512,6 +546,62 @@ export const catalogApi = {
       { is_active: isActive },
     );
     return response.data;
+  },
+  getProductImages: async (organizationId: string, productId: string): Promise<ProductImage[]> => {
+    const response = await apiClient.get<ProductImage[]>(
+      organizationPath(organizationId, `catalog/products/${productId}/images/`),
+    );
+    return response.data;
+  },
+  uploadProductImage: async (
+    organizationId: string,
+    productId: string,
+    file: File,
+    altTextAr = '',
+    altTextEn = '',
+  ): Promise<ProductImage> => {
+    const payload = new FormData();
+    payload.append('image', file);
+    payload.append('alt_text_ar', altTextAr);
+    payload.append('alt_text_en', altTextEn);
+    const response = await apiClient.post<ProductImage>(
+      organizationPath(organizationId, `catalog/products/${productId}/images/`),
+      payload,
+    );
+    return response.data;
+  },
+  updateProductImage: async (
+    organizationId: string,
+    productId: string,
+    imageId: string,
+    payload: ProductImageUpdatePayload,
+  ): Promise<ProductImage> => {
+    const response = await apiClient.patch<ProductImage>(
+      organizationPath(organizationId, `catalog/products/${productId}/images/${imageId}/`),
+      payload,
+    );
+    return response.data;
+  },
+  reorderProductImages: async (
+    organizationId: string,
+    productId: string,
+    imageIds: string[],
+    primaryImageId?: string | null,
+  ): Promise<ProductImage[]> => {
+    const response = await apiClient.put<ProductImage[]>(
+      organizationPath(organizationId, `catalog/products/${productId}/images/order/`),
+      { image_ids: imageIds, primary_image_id: primaryImageId ?? null },
+    );
+    return response.data;
+  },
+  deleteProductImage: async (
+    organizationId: string,
+    productId: string,
+    imageId: string,
+  ): Promise<void> => {
+    await apiClient.delete(
+      organizationPath(organizationId, `catalog/products/${productId}/images/${imageId}/`),
+    );
   },
 };
 

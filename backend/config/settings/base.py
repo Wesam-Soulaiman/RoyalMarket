@@ -169,6 +169,43 @@ STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+
+STORAGE_BACKEND = env("STORAGE_BACKEND", default="filesystem")
+S3_BUCKET_NAME = env("S3_BUCKET_NAME", default="royal-market")
+S3_PUBLIC_BASE_URL = env("S3_PUBLIC_BASE_URL", default="")
+
+STORAGES = {
+    "default": (
+        {
+            "BACKEND": "storages.backends.s3.S3Storage",
+            "OPTIONS": {
+                "bucket_name": S3_BUCKET_NAME,
+                "access_key": env("S3_ACCESS_KEY", default=""),
+                "secret_key": env("S3_SECRET_KEY", default=""),
+                "endpoint_url": env("S3_ENDPOINT_URL", default=None),
+                "region_name": env("S3_REGION", default="us-east-1"),
+                "default_acl": None,
+                "querystring_auth": False,
+                "file_overwrite": True,
+            },
+        }
+        if STORAGE_BACKEND == "s3"
+        else {
+            "BACKEND": "django.core.files.storage.FileSystemStorage",
+            "OPTIONS": {
+                "location": MEDIA_ROOT,
+                "base_url": MEDIA_URL,
+            },
+        }
+    ),
+    "staticfiles": {
+        "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
+    },
+}
+
+PRODUCT_IMAGE_MAX_BYTES = env.int("PRODUCT_IMAGE_MAX_BYTES", default=10 * 1024 * 1024)
+PRODUCT_IMAGE_MAX_PIXELS = env.int("PRODUCT_IMAGE_MAX_PIXELS", default=40_000_000)
+PRODUCT_IMAGE_WEBP_QUALITY = env.int("PRODUCT_IMAGE_WEBP_QUALITY", default=82)
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 REST_FRAMEWORK = {

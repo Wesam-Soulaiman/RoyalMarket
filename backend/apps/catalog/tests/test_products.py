@@ -1,23 +1,27 @@
 import json
 from decimal import Decimal
-from io import StringIO
+from io import BytesIO, StringIO
 from typing import Any
 from uuid import UUID
 
 import pytest
 from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.test import Client
 from django.urls import reverse
+from PIL import Image
 
 from apps.access_control.services import assign_role, create_role
 from apps.accounts.models import EmployeeProfile, User
 from apps.accounts.services.profiles import create_employee_profile
 from apps.audit.models import AuditLog
+from apps.catalog.image_services import process_product_image
 from apps.catalog.models import (
     Brand,
     Category,
     Product,
+    ProductImage,
     ProductOption,
     ProductVariant,
     ProductVariantOptionValue,
@@ -407,6 +411,12 @@ def _json_request(client: Client, method: str, url: str, data: dict[str, object]
     return getattr(client, method)(url, data=json.dumps(data), content_type="application/json")
 
 
+def _uploaded_product_image(name: str, color: tuple[int, int, int]) -> SimpleUploadedFile:
+    buffer = BytesIO()
+    Image.new("RGB", (1400, 900), color).save(buffer, format="PNG")
+    return SimpleUploadedFile(name, buffer.getvalue(), content_type="image/png")
+
+
 @pytest.mark.django_db
 def test_product_api_crud_search_status_and_audit() -> None:
     call_command("seed_permissions", stdout=StringIO())
@@ -535,3 +545,127 @@ def test_product_api_crud_search_status_and_audit() -> None:
         action="catalog.product.updated",
         resource_id=str(product_id),
     ).exists()
+
+
+@pytest.mark.django_db
+def test_product_image_api_upload_process_reorder_and_delete() -> None:
+    call_command("seed_permissions", stdout=StringIO())
+    store = _store("royal-market")
+    category, brand = _catalog(store)
+    product = create_product(
+        organization=store.organization,
+        category=category,
+        brand=brand,
+        name_ar="سائل جلي نورا",
+        name_en="Noura Dishwashing Liquid",
+        slug="noura-dishwashing-liquid",
+        variants=(_variant("1 لتر", "100000000001"),),
+    )
+    manager = _manager(store)
+    client = Client()
+    client.force_login(manager.user)
+    list_url = reverse(
+        "catalog-api:product-image-list",
+        kwargs={"organization_id": store.organization.id, "product_id": product.id},
+    )
+
+    first_response = client.post(
+        list_url,
+        {
+            "image": _uploaded_product_image("front.png", (250, 204, 21)),
+            "alt_text_ar": "الواجهة الأمامية",
+            "alt_text_en": "Front view",
+        },
+    )
+    assert first_response.status_code == 201
+    first = ProductImage.objects.get(id=first_response.json()["id"])
+    assert first.is_primary
+    process_product_image(first.id)
+    first.refresh_from_db()
+    assert first.status == ProductImage.Status.READY
+    assert first.thumbnail.name.endswith("thumbnail.webp")
+    assert first.thumbnail_width == 320
+    assert first.thumbnail_height > 0
+
+    second_response = client.post(
+        list_url,
+        {"image": _uploaded_product_image("back.png", (34, 197, 94))},
+    )
+    assert second_response.status_code == 201
+    second = ProductImage.objects.get(id=second_response.json()["id"])
+    order_url = reverse(
+        "catalog-api:product-image-order",
+        kwargs={"organization_id": store.organization.id, "product_id": product.id},
+    )
+    order_response = _json_request(
+        client,
+        "put",
+        order_url,
+        {
+            "image_ids": [str(second.id), str(first.id)],
+            "primary_image_id": str(second.id),
+        },
+    )
+    assert order_response.status_code == 200
+    first_after_reorder = ProductImage.objects.get(pk=first.pk)
+    second_after_reorder = ProductImage.objects.get(pk=second.pk)
+    assert second_after_reorder.is_primary
+    assert second_after_reorder.sort_order == 10
+    assert not first_after_reorder.is_primary
+
+    detail_url = reverse(
+        "catalog-api:product-image-detail",
+        kwargs={
+            "organization_id": store.organization.id,
+            "product_id": product.id,
+            "image_id": second.id,
+        },
+    )
+    patch_response = _json_request(
+        client,
+        "patch",
+        detail_url,
+        {"alt_text_ar": "صورة العبوة من الخلف"},
+    )
+    assert patch_response.status_code == 200
+    assert patch_response.json()["alt_text_ar"] == "صورة العبوة من الخلف"
+
+    delete_response = client.delete(detail_url)
+    assert delete_response.status_code == 204
+    first_after_delete = ProductImage.objects.get(pk=first.pk)
+    assert first_after_delete.is_primary
+    assert AuditLog.objects.filter(
+        actor=manager,
+        action="catalog.product_image.deleted",
+        resource_id=str(second.id),
+    ).exists()
+
+
+@pytest.mark.django_db
+def test_product_image_api_rejects_invalid_file() -> None:
+    call_command("seed_permissions", stdout=StringIO())
+    store = _store("royal-market")
+    category, brand = _catalog(store)
+    product = create_product(
+        organization=store.organization,
+        category=category,
+        brand=brand,
+        name_ar="منتج",
+        name_en="Product",
+        slug="product",
+        variants=(_variant("افتراضي", "100000000001"),),
+    )
+    manager = _manager(store)
+    client = Client()
+    client.force_login(manager.user)
+    list_url = reverse(
+        "catalog-api:product-image-list",
+        kwargs={"organization_id": store.organization.id, "product_id": product.id},
+    )
+
+    response = client.post(
+        list_url,
+        {"image": SimpleUploadedFile("invalid.txt", b"not-an-image", "text/plain")},
+    )
+    assert response.status_code == 400
+    assert not ProductImage.objects.filter(product=product).exists()

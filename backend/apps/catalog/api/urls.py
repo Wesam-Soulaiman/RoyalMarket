@@ -9,6 +9,9 @@ from apps.catalog.api.views import (
     CategoryStatusView,
     CategoryTreeView,
     ProductDetailView,
+    ProductImageDetailView,
+    ProductImageListCreateView,
+    ProductImageOrderView,
     ProductListCreateView,
     ProductStatusView,
 )
@@ -49,5 +52,20 @@ urlpatterns = [
         "products/<uuid:product_id>/status/",
         ProductStatusView.as_view(),
         name="product-status",
+    ),
+    path(
+        "products/<uuid:product_id>/images/",
+        ProductImageListCreateView.as_view(),
+        name="product-image-list",
+    ),
+    path(
+        "products/<uuid:product_id>/images/order/",
+        ProductImageOrderView.as_view(),
+        name="product-image-order",
+    ),
+    path(
+        "products/<uuid:product_id>/images/<uuid:image_id>/",
+        ProductImageDetailView.as_view(),
+        name="product-image-detail",
     ),
 ]

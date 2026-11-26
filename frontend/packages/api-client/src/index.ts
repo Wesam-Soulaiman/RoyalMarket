@@ -30,6 +30,12 @@ export interface OtpChallenge {
   resend_after: number;
 }
 
+interface OtpPasswordCompletePayload {
+  challenge_id: string;
+  code: string;
+  new_password: string;
+}
+
 export interface ApiErrorDetails {
   status: number | null;
   code: string;
@@ -104,19 +110,46 @@ apiClient.interceptors.response.use(undefined, async (error: AxiosError) => {
 });
 
 export const authApi = {
-  requestOtp: async (phoneNumber: string, language: 'ar' | 'en') => {
-    const response = await apiClient.post<OtpChallenge>('/auth/otp/request/', {
+  login: async (phoneNumber: string, password: string) => {
+    const response = await apiClient.post<UserSession>('/auth/login/', {
+      phone_number: phoneNumber,
+      password,
+    });
+    return response.data;
+  },
+  requestActivationOtp: async (phoneNumber: string, language: 'ar' | 'en') => {
+    const response = await apiClient.post<OtpChallenge>('/auth/activation/request/', {
       phone_number: phoneNumber,
       language,
     });
     return response.data;
   },
-  verifyOtp: async (challengeId: string, code: string) => {
-    const response = await apiClient.post<UserSession>('/auth/otp/verify/', {
-      challenge_id: challengeId,
-      code,
+  completeActivation: async (challengeId: string, code: string, newPassword: string) => {
+    await apiClient.post<unknown, unknown, OtpPasswordCompletePayload>(
+      '/auth/activation/complete/',
+      {
+        challenge_id: challengeId,
+        code,
+        new_password: newPassword,
+      },
+    );
+  },
+  requestPasswordResetOtp: async (phoneNumber: string, language: 'ar' | 'en') => {
+    const response = await apiClient.post<OtpChallenge>('/auth/password/reset/request/', {
+      phone_number: phoneNumber,
+      language,
     });
     return response.data;
+  },
+  completePasswordReset: async (challengeId: string, code: string, newPassword: string) => {
+    await apiClient.post<unknown, unknown, OtpPasswordCompletePayload>(
+      '/auth/password/reset/complete/',
+      {
+        challenge_id: challengeId,
+        code,
+        new_password: newPassword,
+      },
+    );
   },
   me: async () => {
     const response = await apiClient.get<UserSession>('/auth/me/');
@@ -162,7 +195,9 @@ export function normalizeApiError(error: unknown): ApiErrorDetails {
 }
 
 export function isUnauthorized(error: unknown): boolean {
-  return axios.isAxiosError(error) && error.response?.status === 401;
+  return (
+    axios.isAxiosError(error) && (error.response?.status === 401 || error.response?.status === 403)
+  );
 }
 
 export async function request<T>(config: AxiosRequestConfig): Promise<T> {

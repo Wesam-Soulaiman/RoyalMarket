@@ -1,5 +1,7 @@
 from typing import Any
 
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
 from apps.access_control.services import get_effective_permission_codes
@@ -23,9 +25,36 @@ class OtpRequestResponseSerializer(serializers.Serializer[Any]):
     resend_after = serializers.IntegerField()
 
 
-class OtpVerifySerializer(serializers.Serializer[Any]):
+class OtpPasswordCompleteSerializer(serializers.Serializer[Any]):
     challenge_id = serializers.UUIDField()
     code = serializers.RegexField(regex=r"^\d{6}$")
+    new_password = serializers.CharField(
+        min_length=8,
+        max_length=128,
+        trim_whitespace=False,
+        write_only=True,
+    )
+
+    def validate_new_password(self, value: str) -> str:
+        try:
+            validate_password(value)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(list(exc.messages)) from exc
+        return value
+
+
+class LoginSerializer(serializers.Serializer[Any]):
+    phone_number = serializers.CharField(max_length=32)
+    password = serializers.CharField(
+        max_length=128,
+        trim_whitespace=False,
+        write_only=True,
+    )
+
+    def validate_phone_number(self, value: str) -> str:
+        normalized = normalize_phone_number(value)
+        phone_number_validator(normalized)
+        return normalized
 
 
 class UserSessionSerializer(serializers.ModelSerializer[User]):

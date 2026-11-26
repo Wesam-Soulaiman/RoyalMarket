@@ -293,15 +293,19 @@ Redis ليس مصدرًا دائمًا للطلبات أو المخزون.
 - يرسل المزود طلب `POST` يحتوي `message` و`to`، ويمرر مفتاح الخدمة في ترويسة `Authorization`.
 - يستخدم `stub` في التطوير والاختبارات، ويمنع تشغيله ضمن إعدادات الإنتاج.
 - يولد الرمز الحقيقي باستخدام مولد عشوائي آمن، ويحفظ HMAC فقط داخل تحدي Redis قصير العمر.
-- يرتبط التحدي بمعرف UUID ورقم الهاتف واللغة، ولا ينشأ المستخدم الجديد قبل نجاح التحقق.
+- يرتبط التحدي بمعرف UUID ورقم الهاتف واللغة والغرض (`account_activation` أو `password_reset`)، ولا يقبل في غرض مختلف.
+- يستخدم OTP لتفعيل الهاتف أول مرة واستعادة كلمة المرور فقط، بينما يستخدم تسجيل الدخول اليومي رقم الهاتف وكلمة المرور.
 - تحدد مدة الانتهاء وإعادة الإرسال وعدد المحاولات وحدود الهاتف وIP من متغيرات البيئة.
 - لا تسجل مفاتيح الخدمة أو الرمز أو رقم الهاتف كاملًا، ولا يعاد الرمز في استجابة API.
 - يستخدم تطبيق الويب Session Cookie مع CSRF عبر المسارات:
 
 ```text
 GET  /api/v1/auth/csrf/
-POST /api/v1/auth/otp/request/
-POST /api/v1/auth/otp/verify/
+POST /api/v1/auth/login/
+POST /api/v1/auth/activation/request/
+POST /api/v1/auth/activation/complete/
+POST /api/v1/auth/password/reset/request/
+POST /api/v1/auth/password/reset/complete/
 GET  /api/v1/auth/me/
 POST /api/v1/auth/logout/
 ```

@@ -5,6 +5,7 @@ import secrets
 import time
 import uuid
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import Any
 
 from django.conf import settings
@@ -31,6 +32,11 @@ class OtpServiceUnavailableError(OtpError):
     """Redis or the SMS gateway is temporarily unavailable."""
 
 
+class OtpPurpose(StrEnum):
+    ACCOUNT_ACTIVATION = "account_activation"
+    PASSWORD_RESET = "password_reset"
+
+
 @dataclass(frozen=True, slots=True)
 class OtpRequestResult:
     challenge_id: uuid.UUID
@@ -42,13 +48,20 @@ class OtpRequestResult:
 class OtpVerificationResult:
     phone_number: str
     language: str
+    purpose: OtpPurpose
 
 
 class OtpService:
     def __init__(self, sms_gateway: SmsGateway | None = None) -> None:
         self.sms_gateway = sms_gateway
 
-    def request_code(self, phone_number: str, language: str, client_ip: str) -> OtpRequestResult:
+    def request_code(
+        self,
+        phone_number: str,
+        language: str,
+        client_ip: str,
+        purpose: OtpPurpose,
+    ) -> OtpRequestResult:
         phone_key = _opaque_key(phone_number)
         ip_key = _opaque_key(client_ip)
 
@@ -76,7 +89,7 @@ class OtpService:
         challenge_id = uuid.uuid4()
         expires_at = int(time.time()) + settings.OTP_TTL_SECONDS
         challenge_key = _challenge_key(challenge_id)
-        active_key = _active_challenge_key(phone_key)
+        active_key = _active_challenge_key(phone_key, purpose)
 
         previous_challenge_id = cache.get(active_key)
         if isinstance(previous_challenge_id, str):
@@ -87,7 +100,8 @@ class OtpService:
                 "phone_number": phone_number,
                 "phone_key": phone_key,
                 "language": language,
-                "code_digest": _code_digest(challenge_id, phone_number, code),
+                "purpose": purpose.value,
+                "code_digest": _code_digest(challenge_id, phone_number, code, purpose),
                 "attempts_remaining": settings.OTP_MAX_VERIFY_ATTEMPTS,
                 "expires_at": expires_at,
             },
@@ -99,7 +113,7 @@ class OtpService:
         cache.set(active_key, str(challenge_id), timeout=settings.OTP_TTL_SECONDS)
 
         if cache.get(challenge_key) != payload or cache.get(active_key) != str(challenge_id):
-            self._delete_challenge(challenge_id, phone_key)
+            self._delete_challenge(challenge_id, phone_key, purpose)
             cache.delete(cooldown_key)
             raise OtpServiceUnavailableError("OTP cache is unavailable.")
 
@@ -110,7 +124,7 @@ class OtpService:
                 _otp_message(code, language, settings.OTP_TTL_SECONDS),
             )
         except SmsGatewayError as exc:
-            self._delete_challenge(challenge_id, phone_key)
+            self._delete_challenge(challenge_id, phone_key, purpose)
             cache.delete(cooldown_key)
             raise OtpServiceUnavailableError("SMS delivery is unavailable.") from exc
 
@@ -120,18 +134,28 @@ class OtpService:
             resend_after=settings.OTP_RESEND_COOLDOWN_SECONDS,
         )
 
-    def verify_code(self, challenge_id: uuid.UUID, code: str) -> OtpVerificationResult:
+    def verify_code(
+        self,
+        challenge_id: uuid.UUID,
+        code: str,
+        purpose: OtpPurpose,
+    ) -> OtpVerificationResult:
         lock_key = f"otp:lock:{challenge_id}"
         lock_created = cache.add(lock_key, "1", timeout=5)
         if lock_created is not True:
             raise OtpServiceUnavailableError("OTP verification is busy or unavailable.")
 
         try:
-            return self._verify_locked(challenge_id, code)
+            return self._verify_locked(challenge_id, code, purpose)
         finally:
             cache.delete(lock_key)
 
-    def _verify_locked(self, challenge_id: uuid.UUID, code: str) -> OtpVerificationResult:
+    def _verify_locked(
+        self,
+        challenge_id: uuid.UUID,
+        code: str,
+        purpose: OtpPurpose,
+    ) -> OtpVerificationResult:
         payload = cache.get(_challenge_key(challenge_id))
         if not isinstance(payload, str):
             raise OtpInvalidError("OTP challenge is invalid or expired.")
@@ -141,22 +165,26 @@ class OtpService:
             phone_number = str(data["phone_number"])
             phone_key = str(data["phone_key"])
             language = str(data["language"])
+            stored_purpose = OtpPurpose(str(data["purpose"]))
             expected_digest = str(data["code_digest"])
             attempts_remaining = int(data["attempts_remaining"])
             expires_at = int(data["expires_at"])
         except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
             raise OtpServiceUnavailableError("OTP challenge data is invalid.") from exc
 
-        active_challenge_id = cache.get(_active_challenge_key(phone_key))
+        if stored_purpose != purpose:
+            raise OtpInvalidError("OTP challenge cannot be used for this operation.")
+
+        active_challenge_id = cache.get(_active_challenge_key(phone_key, purpose))
         if active_challenge_id != str(challenge_id) or expires_at <= int(time.time()):
-            self._delete_challenge(challenge_id, phone_key)
+            self._delete_challenge(challenge_id, phone_key, purpose)
             raise OtpInvalidError("OTP challenge is invalid or expired.")
 
-        supplied_digest = _code_digest(challenge_id, phone_number, code)
+        supplied_digest = _code_digest(challenge_id, phone_number, code, purpose)
         if not hmac.compare_digest(expected_digest, supplied_digest):
             attempts_remaining -= 1
             if attempts_remaining <= 0:
-                self._delete_challenge(challenge_id, phone_key)
+                self._delete_challenge(challenge_id, phone_key, purpose)
             else:
                 data["attempts_remaining"] = attempts_remaining
                 remaining_ttl = max(1, expires_at - int(time.time()))
@@ -167,12 +195,16 @@ class OtpService:
                     timeout=remaining_ttl,
                 )
                 if cache.get(_challenge_key(challenge_id)) != updated_payload:
-                    self._delete_challenge(challenge_id, phone_key)
+                    self._delete_challenge(challenge_id, phone_key, purpose)
                     raise OtpServiceUnavailableError("OTP cache is unavailable.")
             raise OtpInvalidError("OTP challenge is invalid or expired.")
 
-        self._delete_challenge(challenge_id, phone_key)
-        return OtpVerificationResult(phone_number=phone_number, language=language)
+        self._delete_challenge(challenge_id, phone_key, purpose)
+        return OtpVerificationResult(
+            phone_number=phone_number,
+            language=language,
+            purpose=purpose,
+        )
 
     def _consume_rate_limit(self, key: str, limit: int) -> None:
         created = cache.add(key, 1, timeout=settings.OTP_RATE_LIMIT_WINDOW_SECONDS)
@@ -198,15 +230,25 @@ class OtpService:
 
         return str(100000 + secrets.randbelow(900000))
 
-    def _delete_challenge(self, challenge_id: uuid.UUID | str, phone_key: str) -> None:
+    def _delete_challenge(
+        self,
+        challenge_id: uuid.UUID | str,
+        phone_key: str,
+        purpose: OtpPurpose,
+    ) -> None:
         cache.delete(_challenge_key(challenge_id))
-        active_key = _active_challenge_key(phone_key)
+        active_key = _active_challenge_key(phone_key, purpose)
         if cache.get(active_key) == str(challenge_id):
             cache.delete(active_key)
 
 
-def _code_digest(challenge_id: uuid.UUID, phone_number: str, code: str) -> str:
-    message = f"{challenge_id}:{phone_number}:{code}".encode()
+def _code_digest(
+    challenge_id: uuid.UUID,
+    phone_number: str,
+    code: str,
+    purpose: OtpPurpose,
+) -> str:
+    message = f"{challenge_id}:{phone_number}:{purpose.value}:{code}".encode()
     secret = settings.OTP_HASH_SECRET.encode()
     return hmac.new(secret, message, hashlib.sha256).hexdigest()
 
@@ -219,8 +261,8 @@ def _challenge_key(challenge_id: uuid.UUID | str) -> str:
     return f"otp:challenge:{challenge_id}"
 
 
-def _active_challenge_key(phone_key: str) -> str:
-    return f"otp:active:{phone_key}"
+def _active_challenge_key(phone_key: str, purpose: OtpPurpose) -> str:
+    return f"otp:active:{purpose.value}:{phone_key}"
 
 
 def _otp_message(code: str, language: str, ttl_seconds: int) -> str:

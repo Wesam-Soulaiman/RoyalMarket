@@ -184,8 +184,8 @@ docker compose -f compose.yaml -f compose.dev.yaml up --build
 - إنشاء Organization وBranch وWarehouse.
 - إنشاء Custom User Model منذ أول Migration.
 - فصل CustomerProfile وEmployeeProfile.
-- دمج OTP خلف Service Interface.
-- تسجيل الدخول والخروج وإدارة الجلسة.
+- دمج OTP خلف Service Interface للتفعيل الأول واستعادة كلمة المرور.
+- تسجيل الدخول برقم الهاتف وكلمة المرور، والخروج، وإدارة الجلسة.
 - إنشاء Permission catalog.
 - إنشاء Role وRolePermission وEmployeeRole.
 - إنشاء وتعديل ونسخ وأرشفة الأدوار.
@@ -321,7 +321,7 @@ docker compose -f compose.yaml -f compose.dev.yaml up --build
 
 ### الأعمال
 
-- التسجيل والدخول برقم الهاتف.
+- تفعيل الهاتف أول مرة بواسطة OTP، ثم الدخول برقم الهاتف وكلمة المرور.
 - الملف الشخصي.
 - عنوان واحد وإحداثيات الموقع.
 - اختيار العنوان باستخدام Leaflet.

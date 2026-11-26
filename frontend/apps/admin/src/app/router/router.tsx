@@ -13,6 +13,7 @@ import { FullPageLoader } from '@/components/FullPageLoader';
 import LoginPage from '@/features/auth/LoginPage';
 
 const DashboardPage = lazy(() => import('@/features/dashboard/DashboardPage'));
+const OtpPasswordPage = lazy(() => import('@/features/auth/OtpPasswordPage'));
 const PlaceholderPage = lazy(() => import('@/features/shared/PlaceholderPage'));
 const NotFoundPage = lazy(() => import('@/features/shared/NotFoundPage'));
 
@@ -23,7 +24,11 @@ const lazyPage = (page: React.ReactNode) => (
 export const router = createBrowserRouter([
   {
     element: <RedirectIfAuthenticated />,
-    children: [{ path: '/login', element: <LoginPage /> }],
+    children: [
+      { path: '/login', element: <LoginPage /> },
+      { path: '/activate', element: lazyPage(<OtpPasswordPage mode="activation" />) },
+      { path: '/forgot-password', element: lazyPage(<OtpPasswordPage mode="reset" />) },
+    ],
   },
   {
     element: <RequireAuth />,

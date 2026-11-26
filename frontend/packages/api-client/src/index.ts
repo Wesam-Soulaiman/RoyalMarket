@@ -100,6 +100,97 @@ export interface BrandListParams {
   is_active?: boolean;
 }
 
+export type ProductUnit = 'piece' | 'box' | 'kilogram' | 'gram' | 'liter';
+export type ProductSaleType = 'unit' | 'weight';
+export type ProductCurrency = 'USD' | 'SYP';
+
+export interface CatalogSummary {
+  id: string;
+  name_ar: string;
+  name_en: string;
+  slug: string;
+  is_active: boolean;
+}
+
+export interface ProductVariant {
+  id: string;
+  name_ar: string;
+  name_en: string;
+  sku: string;
+  barcode: string;
+  unit: ProductUnit;
+  unit_value: string;
+  sale_type: ProductSaleType;
+  sale_price: string;
+  sale_currency: ProductCurrency;
+  offer_price: string | null;
+  purchase_cost_usd: string;
+  sort_order: number;
+  is_default: boolean;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Product {
+  id: string;
+  category: CatalogSummary;
+  brand: CatalogSummary | null;
+  name_ar: string;
+  name_en: string;
+  slug: string;
+  description_ar: string;
+  description_en: string;
+  sort_order: number;
+  is_active: boolean;
+  variants: ProductVariant[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProductVariantWritePayload {
+  id?: string;
+  name_ar: string;
+  name_en: string;
+  sku?: string;
+  barcode?: string;
+  unit: ProductUnit;
+  unit_value: string;
+  sale_type: ProductSaleType;
+  sale_price: string;
+  sale_currency: ProductCurrency;
+  offer_price?: string | null;
+  purchase_cost_usd: string;
+  sort_order?: number;
+  is_default?: boolean;
+  is_active?: boolean;
+}
+
+export interface ProductWritePayload {
+  category_id: string;
+  brand_id?: string | null;
+  name_ar: string;
+  name_en: string;
+  slug: string;
+  description_ar?: string;
+  description_en?: string;
+  sort_order?: number;
+  variants: ProductVariantWritePayload[];
+}
+
+export type ProductUpdatePayload = Partial<Omit<ProductWritePayload, 'variants'>> & {
+  variants?: ProductVariantWritePayload[];
+};
+
+export interface ProductListParams {
+  page?: number;
+  page_size?: number;
+  search?: string;
+  is_active?: boolean;
+  category_id?: string;
+  brand_id?: string;
+}
+
 export interface PaginatedResponse<T> {
   count: number;
   next: string | null;
@@ -316,6 +407,45 @@ export const catalogApi = {
   ): Promise<Brand> => {
     const response = await apiClient.put<Brand>(
       organizationPath(organizationId, `catalog/brands/${brandId}/status/`),
+      { is_active: isActive },
+    );
+    return response.data;
+  },
+  getProducts: async (
+    organizationId: string,
+    params: ProductListParams = {},
+  ): Promise<PaginatedResponse<Product>> => {
+    const response = await apiClient.get<PaginatedResponse<Product>>(
+      organizationPath(organizationId, 'catalog/products/'),
+      { params },
+    );
+    return response.data;
+  },
+  createProduct: async (organizationId: string, payload: ProductWritePayload): Promise<Product> => {
+    const response = await apiClient.post<Product>(
+      organizationPath(organizationId, 'catalog/products/'),
+      payload,
+    );
+    return response.data;
+  },
+  updateProduct: async (
+    organizationId: string,
+    productId: string,
+    payload: ProductUpdatePayload,
+  ): Promise<Product> => {
+    const response = await apiClient.patch<Product>(
+      organizationPath(organizationId, `catalog/products/${productId}/`),
+      payload,
+    );
+    return response.data;
+  },
+  setProductActive: async (
+    organizationId: string,
+    productId: string,
+    isActive: boolean,
+  ): Promise<Product> => {
+    const response = await apiClient.put<Product>(
+      organizationPath(organizationId, `catalog/products/${productId}/status/`),
       { is_active: isActive },
     );
     return response.data;

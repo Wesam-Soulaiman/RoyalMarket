@@ -38,6 +38,13 @@ interface QuickLink {
 
 const quickLinks: QuickLink[] = [
   {
+    titleKey: 'products',
+    descriptionKey: 'productsDescription',
+    path: '/catalog/products',
+    icon: Inventory2OutlinedIcon,
+    permission: 'catalog.view',
+  },
+  {
     titleKey: 'categories',
     descriptionKey: 'categoriesDescription',
     path: '/catalog/categories',

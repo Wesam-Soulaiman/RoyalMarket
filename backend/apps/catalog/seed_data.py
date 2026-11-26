@@ -116,3 +116,215 @@ BRAND_SEEDS: tuple[BrandSeed, ...] = (
     BrandSeed("dettol", "ديتول", "Dettol", 110),
     BrandSeed("pampers", "بامبرز", "Pampers", 120),
 )
+
+
+@dataclass(frozen=True, slots=True)
+class ProductVariantSeed:
+    name_ar: str
+    name_en: str
+    sku: str
+    barcode: str
+    unit: str
+    unit_value: str
+    sale_type: str
+    sale_price: str
+    sale_currency: str
+    purchase_cost_usd: str
+    sort_order: int = 0
+    offer_price: str | None = None
+    is_default: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class ProductSeed:
+    slug: str
+    category_slug: str
+    brand_slug: str | None
+    name_ar: str
+    name_en: str
+    description_ar: str
+    description_en: str
+    sort_order: int
+    variants: tuple[ProductVariantSeed, ...]
+
+
+PRODUCT_SEEDS: tuple[ProductSeed, ...] = (
+    ProductSeed(
+        slug="noura-dishwashing-liquid",
+        category_slug="dishwashing-liquids",
+        brand_slug="noura",
+        name_ar="سائل جلي نورا",
+        name_en="Noura Dishwashing Liquid",
+        description_ar="سائل لتنظيف الأطباق متوفر بعدة أحجام.",
+        description_en="Dishwashing liquid available in multiple sizes.",
+        sort_order=10,
+        variants=(
+            ProductVariantSeed(
+                "1 لتر",
+                "1 Liter",
+                "NOURA-DISH-1L",
+                "6210000000001",
+                "liter",
+                "1",
+                "unit",
+                "15000",
+                "SYP",
+                "0.65",
+                sort_order=10,
+                is_default=True,
+            ),
+            ProductVariantSeed(
+                "2 لتر",
+                "2 Liters",
+                "NOURA-DISH-2L",
+                "6210000000002",
+                "liter",
+                "2",
+                "unit",
+                "27000",
+                "SYP",
+                "1.15",
+                sort_order=20,
+            ),
+        ),
+    ),
+    ProductSeed(
+        slug="pepsi-cola",
+        category_slug="soft-drinks",
+        brand_slug="pepsi",
+        name_ar="بيبسي كولا",
+        name_en="Pepsi Cola",
+        description_ar="مشروب غازي بنكهة الكولا.",
+        description_en="Cola-flavored soft drink.",
+        sort_order=20,
+        variants=(
+            ProductVariantSeed(
+                "330 مل",
+                "330 ml",
+                "PEPSI-330ML",
+                "6210000000011",
+                "liter",
+                "0.330",
+                "unit",
+                "8000",
+                "SYP",
+                "0.25",
+                sort_order=10,
+                is_default=True,
+            ),
+            ProductVariantSeed(
+                "1 لتر",
+                "1 Liter",
+                "PEPSI-1L",
+                "6210000000012",
+                "liter",
+                "1",
+                "unit",
+                "14000",
+                "SYP",
+                "0.48",
+                sort_order=20,
+            ),
+        ),
+    ),
+    ProductSeed(
+        slug="almarai-full-fat-milk",
+        category_slug="dairy-and-cheese",
+        brand_slug="almarai",
+        name_ar="حليب المراعي كامل الدسم",
+        name_en="Almarai Full Fat Milk",
+        description_ar="حليب كامل الدسم طويل الأجل.",
+        description_en="Long-life full-fat milk.",
+        sort_order=30,
+        variants=(
+            ProductVariantSeed(
+                "1 لتر",
+                "1 Liter",
+                "ALMARAI-MILK-1L",
+                "6210000000021",
+                "liter",
+                "1",
+                "unit",
+                "1.50",
+                "USD",
+                "1.05",
+                is_default=True,
+            ),
+        ),
+    ),
+    ProductSeed(
+        slug="indomie-chicken-noodles",
+        category_slug="groceries",
+        brand_slug="indomie",
+        name_ar="إندومي بنكهة الدجاج",
+        name_en="Indomie Chicken Noodles",
+        description_ar="شعيرية سريعة التحضير بنكهة الدجاج.",
+        description_en="Instant noodles with chicken flavor.",
+        sort_order=40,
+        variants=(
+            ProductVariantSeed(
+                "عبوة 75 غرام",
+                "75 g Pack",
+                "INDOMIE-CHICKEN-75G",
+                "6210000000031",
+                "gram",
+                "75",
+                "unit",
+                "5000",
+                "SYP",
+                "0.16",
+                is_default=True,
+            ),
+        ),
+    ),
+    ProductSeed(
+        slug="ariel-laundry-powder",
+        category_slug="laundry",
+        brand_slug="ariel",
+        name_ar="مسحوق غسيل أريال",
+        name_en="Ariel Laundry Powder",
+        description_ar="مسحوق غسيل للملابس البيضاء والملونة.",
+        description_en="Laundry powder for whites and colors.",
+        sort_order=50,
+        variants=(
+            ProductVariantSeed(
+                "2 كيلوغرام",
+                "2 Kilograms",
+                "ARIEL-POWDER-2KG",
+                "6210000000041",
+                "kilogram",
+                "2",
+                "unit",
+                "5.75",
+                "USD",
+                "4.20",
+                is_default=True,
+            ),
+        ),
+    ),
+    ProductSeed(
+        slug="red-apples",
+        category_slug="fruits",
+        brand_slug=None,
+        name_ar="تفاح أحمر",
+        name_en="Red Apples",
+        description_ar="تفاح أحمر يباع بالوزن.",
+        description_en="Red apples sold by weight.",
+        sort_order=60,
+        variants=(
+            ProductVariantSeed(
+                "1 كيلوغرام",
+                "1 Kilogram",
+                "APPLE-RED-KG",
+                "",
+                "kilogram",
+                "1",
+                "weight",
+                "18000",
+                "SYP",
+                "0.70",
+                is_default=True,
+            ),
+        ),
+    ),
+)

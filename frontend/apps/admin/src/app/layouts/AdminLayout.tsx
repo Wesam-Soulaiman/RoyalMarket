@@ -6,6 +6,7 @@ import DashboardOutlinedIcon from '@mui/icons-material/DashboardOutlined';
 import DarkModeRoundedIcon from '@mui/icons-material/DarkModeRounded';
 import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
 import LightModeRoundedIcon from '@mui/icons-material/LightModeRounded';
+import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
 import MenuRoundedIcon from '@mui/icons-material/MenuRounded';
 import SellOutlinedIcon from '@mui/icons-material/SellOutlined';
@@ -57,6 +58,13 @@ interface NavItem {
 
 const navItems: NavItem[] = [
   { labelKey: 'dashboard', path: '/', icon: DashboardOutlinedIcon, section: 'overview' },
+  {
+    labelKey: 'products',
+    path: '/catalog/products',
+    icon: Inventory2OutlinedIcon,
+    permission: 'catalog.view',
+    section: 'catalog',
+  },
   {
     labelKey: 'categories',
     path: '/catalog/categories',

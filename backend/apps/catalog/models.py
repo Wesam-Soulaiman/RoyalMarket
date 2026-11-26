@@ -1,6 +1,6 @@
 from django.core.exceptions import ValidationError
 from django.db import models
-from django.db.models.functions import Lower, Trim
+from django.db.models.functions import Lower, Trim, Upper
 
 from apps.common.models import TenantModel
 
@@ -178,3 +178,234 @@ class Brand(TenantModel):
         if language == "en":
             return self.name_en or self.name_ar
         return self.name_ar or self.name_en
+
+
+class Product(TenantModel):
+    organization = models.ForeignKey(
+        "organizations.Organization",
+        on_delete=models.PROTECT,
+        related_name="products",
+        db_index=False,
+    )
+    category = models.ForeignKey(
+        Category,
+        on_delete=models.PROTECT,
+        related_name="products",
+        db_index=False,
+    )
+    brand = models.ForeignKey(
+        Brand,
+        on_delete=models.PROTECT,
+        related_name="products",
+        blank=True,
+        null=True,
+        db_index=False,
+    )
+    name_ar = models.CharField(max_length=180)
+    name_en = models.CharField(max_length=180)
+    slug = models.SlugField(max_length=160, db_index=False)
+    description_ar = models.TextField(blank=True)
+    description_en = models.TextField(blank=True)
+    sort_order = models.PositiveIntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ("organization_id", "sort_order", "name_ar", "id")
+        indexes = [
+            models.Index(
+                fields=("organization", "is_active", "sort_order", "id"),
+                name="catalog_prod_list_idx",
+            ),
+            models.Index(
+                fields=("organization", "category", "is_active", "id"),
+                name="catalog_prod_cat_idx",
+            ),
+            models.Index(
+                fields=("organization", "brand", "is_active", "id"),
+                name="catalog_prod_brand_idx",
+            ),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=("organization", "slug"),
+                name="catalog_product_org_slug_uniq",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(name_ar="") & models.Q(name_ar=Trim("name_ar")),
+                name="catalog_product_name_ar_canonical",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(name_en="") & models.Q(name_en=Trim("name_en")),
+                name="catalog_product_name_en_canonical",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(slug="") & models.Q(slug=Lower(Trim("slug"))),
+                name="catalog_product_slug_canonical",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.organization.name_ar} — {self.name_ar}"
+
+    def clean(self) -> None:
+        super().clean()
+        self.name_ar = self.name_ar.strip()
+        self.name_en = self.name_en.strip()
+        self.slug = self.slug.strip().lower()
+        self.description_ar = self.description_ar.strip()
+        self.description_en = self.description_en.strip()
+
+        errors: dict[str, str] = {}
+        if (
+            self.organization_id
+            and self.category_id
+            and self.category.organization_id != self.organization_id
+        ):
+            errors["category"] = "The category must belong to the same organization."
+        if (
+            self.organization_id
+            and self.brand_id
+            and self.brand is not None
+            and self.brand.organization_id != self.organization_id
+        ):
+            errors["brand"] = "The brand must belong to the same organization."
+        if errors:
+            raise ValidationError(errors)
+
+    def display_name(self, language: str) -> str:
+        if language == "en":
+            return self.name_en or self.name_ar
+        return self.name_ar or self.name_en
+
+
+class ProductVariant(TenantModel):
+    class Unit(models.TextChoices):
+        PIECE = "piece", "Piece"
+        BOX = "box", "Box"
+        KILOGRAM = "kilogram", "Kilogram"
+        GRAM = "gram", "Gram"
+        LITER = "liter", "Liter"
+
+    class SaleType(models.TextChoices):
+        UNIT = "unit", "Fixed unit"
+        WEIGHT = "weight", "Actual weight"
+
+    class Currency(models.TextChoices):
+        USD = "USD", "US Dollar"
+        SYP = "SYP", "Syrian Pound"
+
+    organization = models.ForeignKey(
+        "organizations.Organization",
+        on_delete=models.PROTECT,
+        related_name="product_variants",
+        db_index=False,
+    )
+    product = models.ForeignKey(
+        Product,
+        on_delete=models.PROTECT,
+        related_name="variants",
+        db_index=False,
+    )
+    name_ar = models.CharField(max_length=180)
+    name_en = models.CharField(max_length=180)
+    sku = models.CharField(max_length=80, blank=True)
+    barcode = models.CharField(max_length=80, blank=True)
+    unit = models.CharField(max_length=16, choices=Unit.choices)
+    unit_value = models.DecimalField(max_digits=12, decimal_places=3, default=1)
+    sale_type = models.CharField(max_length=16, choices=SaleType.choices, default=SaleType.UNIT)
+    sale_price = models.DecimalField(max_digits=18, decimal_places=2)
+    sale_currency = models.CharField(max_length=3, choices=Currency.choices)
+    offer_price = models.DecimalField(max_digits=18, decimal_places=2, blank=True, null=True)
+    purchase_cost_usd = models.DecimalField(max_digits=18, decimal_places=4, default=0)
+    sort_order = models.PositiveIntegerField(default=0)
+    is_default = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ("product_id", "sort_order", "name_ar", "id")
+        indexes = [
+            models.Index(
+                fields=("organization", "product", "is_active", "sort_order", "id"),
+                name="catalog_var_list_idx",
+            ),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=("organization", "sku"),
+                condition=~models.Q(sku=""),
+                name="catalog_variant_org_sku_uniq",
+            ),
+            models.UniqueConstraint(
+                fields=("organization", "barcode"),
+                condition=~models.Q(barcode=""),
+                name="catalog_variant_org_barcode_uniq",
+            ),
+            models.UniqueConstraint(
+                fields=("product",),
+                condition=models.Q(is_default=True),
+                name="catalog_variant_product_default_uniq",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(name_ar="") & models.Q(name_ar=Trim("name_ar")),
+                name="catalog_variant_name_ar_canonical",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(name_en="") & models.Q(name_en=Trim("name_en")),
+                name="catalog_variant_name_en_canonical",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(sku="") | models.Q(sku=Upper(Trim("sku"))),
+                name="catalog_variant_sku_canonical",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(barcode="") | models.Q(barcode=Trim("barcode")),
+                name="catalog_variant_barcode_canonical",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(unit_value__gt=0),
+                name="catalog_variant_unit_value_positive",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(sale_price__gt=0),
+                name="catalog_variant_sale_price_positive",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(offer_price__isnull=True)
+                    | (
+                        models.Q(offer_price__gt=0)
+                        & models.Q(offer_price__lte=models.F("sale_price"))
+                    )
+                ),
+                name="catalog_variant_offer_price_valid",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(purchase_cost_usd__gte=0),
+                name="catalog_variant_cost_nonnegative",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.product.name_ar} — {self.name_ar}"
+
+    def clean(self) -> None:
+        super().clean()
+        self.name_ar = self.name_ar.strip()
+        self.name_en = self.name_en.strip()
+        self.sku = self.sku.strip().upper()
+        self.barcode = self.barcode.strip()
+
+        errors: dict[str, str] = {}
+        if (
+            self.organization_id
+            and self.product_id
+            and self.product.organization_id != self.organization_id
+        ):
+            errors["product"] = "The product must belong to the same organization."
+        if self.offer_price is not None:
+            if self.offer_price <= 0:
+                errors["offer_price"] = "The offer price must be greater than zero."
+            elif self.sale_price and self.offer_price > self.sale_price:
+                errors["offer_price"] = "The offer price cannot exceed the sale price."
+        if errors:
+            raise ValidationError(errors)

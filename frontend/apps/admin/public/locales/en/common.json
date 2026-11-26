@@ -7,6 +7,7 @@
   "employees": "Employees",
   "categories": "Categories",
   "brands": "Brands",
+  "products": "Products",
   "audit": "Activity log",
   "catalog": "Catalog",
   "access": "Access control",
@@ -60,6 +61,7 @@
   "quickAccessDescription": "Sections available with your permissions",
   "categoriesDescription": "Manage the nested category tree",
   "brandsDescription": "Manage product brands",
+  "productsDescription": "Manage products, prices, sizes, and barcodes",
   "employeesDescription": "Employee accounts and status",
   "rolesDescription": "Custom roles and dynamic permissions",
   "systemReadiness": "System readiness",
@@ -69,7 +71,7 @@
   "permissions": "Permissions",
   "permissionsReady": "Custom roles and permission checks are ready.",
   "catalogModule": "Product catalog",
-  "catalogNextStep": "Categories and brands are ready; products are the next step.",
+  "catalogNextStep": "Categories, brands, and the product core are ready; images and inventory are next.",
   "ready": "Ready",
   "nextStep": "Next"
 }

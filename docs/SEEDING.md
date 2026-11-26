@@ -35,6 +35,18 @@ docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen 
 docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_brands
 ```
 
+## المنتجات التجريبية ومتغيراتها
+
+ينشئ الأمر التالي مجموعة منتجات تغطي البيع بالقطعة والوزن، والعملتين `USD` و`SYP`، والمنتجات ذات الحجم الواحد والمتعددة الأحجام:
+
+```powershell
+docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_products
+```
+
+يشغّل `seed_products` بذور الأقسام والعلامات التجارية المطلوبة أولًا، ثم ينشئ المنتج ومتغيراته داخل `royal-market`. يمكن استهداف متجر آخر باستخدام `--organization-slug=other-store`.
+
+إذا كان المنتج موجودًا بنفس `slug`، يتركه الأمر مع جميع متغيراته وتعديلات الموظفين دون تغيير. لذلك يمكن تشغيله أكثر من مرة بأمان، لكنه ليس أمرًا لمزامنة الأسعار الفعلية أو المخزون.
+
 ويمكن تحديد متجر آخر باستخدام `--organization-slug=other-store`. الأمر غير مدمر ويترك أي علامة موجودة تحمل `slug` نفسه دون تعديل.
 
 ## أوامر التأسيس الحالية
@@ -51,4 +63,7 @@ docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen 
 
 # العلامات التجارية التجريبية
 docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_brands
+
+# المنتجات ومتغيراتها التجريبية
+docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_products
 ```

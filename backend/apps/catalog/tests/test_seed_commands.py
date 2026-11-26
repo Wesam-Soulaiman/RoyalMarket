@@ -3,8 +3,8 @@ from io import StringIO
 import pytest
 from django.core.management import call_command
 
-from apps.catalog.models import Brand, Category
-from apps.catalog.seed_data import BRAND_SEEDS, count_category_seeds
+from apps.catalog.models import Brand, Category, Product, ProductVariant
+from apps.catalog.seed_data import BRAND_SEEDS, PRODUCT_SEEDS, count_category_seeds
 from apps.organizations.services import create_organization_with_defaults
 
 
@@ -135,3 +135,69 @@ def test_seed_brands_targets_only_the_selected_tenant() -> None:
 
     assert Brand.objects.filter(organization=target_store.organization).count() == len(BRAND_SEEDS)
     assert not Brand.objects.filter(organization=other_store.organization).exists()
+
+
+@pytest.mark.django_db
+def test_seed_products_is_idempotent_and_preserves_employee_changes() -> None:
+    store = create_organization_with_defaults(
+        organization_name_ar="رويال ماركت",
+        organization_name_en="Royal Market",
+        organization_slug="royal-market",
+        branch_name_ar="الفرع الرئيسي",
+        branch_name_en="Main Branch",
+        branch_code="MAIN",
+        warehouse_name_ar="المستودع الرئيسي",
+        warehouse_name_en="Main Warehouse",
+        warehouse_code="MAIN-WH",
+    )
+    first_output = StringIO()
+    second_output = StringIO()
+
+    call_command("seed_products", stdout=first_output)
+    pepsi = Product.objects.get(organization=store.organization, slug="pepsi-cola")
+    pepsi.name_en = "Employee Edited Pepsi"
+    pepsi.save(update_fields=("name_en", "updated_at"))
+    variant_count = ProductVariant.objects.filter(organization=store.organization).count()
+    call_command("seed_products", stdout=second_output)
+
+    assert Product.objects.filter(organization=store.organization).count() == len(PRODUCT_SEEDS)
+    assert ProductVariant.objects.filter(organization=store.organization).count() == variant_count
+    assert Product.objects.get(id=pepsi.id).name_en == "Employee Edited Pepsi"
+    assert f"{len(PRODUCT_SEEDS)} created" in first_output.getvalue()
+    assert "0 created" in second_output.getvalue()
+
+
+@pytest.mark.django_db
+def test_seed_products_targets_only_selected_tenant_and_creates_weight_item() -> None:
+    target_store = create_organization_with_defaults(
+        organization_name_ar="رويال ماركت",
+        organization_name_en="Royal Market",
+        organization_slug="royal-market",
+        branch_name_ar="الفرع الرئيسي",
+        branch_name_en="Main Branch",
+        branch_code="MAIN",
+        warehouse_name_ar="المستودع الرئيسي",
+        warehouse_name_en="Main Warehouse",
+        warehouse_code="MAIN-WH",
+    )
+    other_store = create_organization_with_defaults(
+        organization_name_ar="متجر آخر",
+        organization_name_en="Other Store",
+        organization_slug="other-store",
+        branch_name_ar="الفرع الرئيسي",
+        branch_name_en="Main Branch",
+        branch_code="MAIN",
+        warehouse_name_ar="المستودع الرئيسي",
+        warehouse_name_en="Main Warehouse",
+        warehouse_code="MAIN-WH",
+    )
+
+    call_command("seed_products", organization_slug="royal-market")
+
+    apples = ProductVariant.objects.get(
+        organization=target_store.organization,
+        product__slug="red-apples",
+    )
+    assert apples.sale_type == ProductVariant.SaleType.WEIGHT
+    assert apples.unit == ProductVariant.Unit.KILOGRAM
+    assert not Product.objects.filter(organization=other_store.organization).exists()

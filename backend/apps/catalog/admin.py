@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from apps.catalog.models import Brand, Category
+from apps.catalog.models import Brand, Category, Product, ProductVariant
 
 
 @admin.register(Category)
@@ -51,6 +51,48 @@ class BrandAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
         "created_at",
         "updated_at",
     )
+
+    def has_add_permission(self, request: object) -> bool:
+        return False
+
+    def has_change_permission(self, request: object, obj: object | None = None) -> bool:
+        return False
+
+    def has_delete_permission(self, request: object, obj: object | None = None) -> bool:
+        return False
+
+
+@admin.register(Product)
+class ProductAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
+    list_display = ("name_ar", "name_en", "category", "brand", "organization", "is_active")
+    list_filter = ("organization", "is_active", "category", "brand")
+    search_fields = ("name_ar", "name_en", "slug", "variants__sku", "variants__barcode")
+    readonly_fields = tuple(field.name for field in Product._meta.fields)
+
+    def has_add_permission(self, request: object) -> bool:
+        return False
+
+    def has_change_permission(self, request: object, obj: object | None = None) -> bool:
+        return False
+
+    def has_delete_permission(self, request: object, obj: object | None = None) -> bool:
+        return False
+
+
+@admin.register(ProductVariant)
+class ProductVariantAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
+    list_display = (
+        "name_ar",
+        "product",
+        "sku",
+        "barcode",
+        "sale_price",
+        "sale_currency",
+        "is_active",
+    )
+    list_filter = ("organization", "is_active", "unit", "sale_currency")
+    search_fields = ("name_ar", "name_en", "sku", "barcode", "product__name_ar")
+    readonly_fields = tuple(field.name for field in ProductVariant._meta.fields)
 
     def has_add_permission(self, request: object) -> bool:
         return False

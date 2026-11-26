@@ -1,3 +1,4 @@
+from decimal import Decimal
 from typing import Any, cast
 from uuid import UUID
 
@@ -24,16 +25,23 @@ from apps.catalog.api.serializers import (
     CategoryTreeNodeSerializer,
     CategoryUpdateSerializer,
     CategoryWriteSerializer,
+    ProductSerializer,
+    ProductUpdateSerializer,
+    ProductWriteSerializer,
 )
-from apps.catalog.models import Brand, Category
+from apps.catalog.models import Brand, Category, Product
 from apps.catalog.services import (
+    VariantInput,
     create_brand,
     create_category,
+    create_product,
     get_category_tree,
     set_brand_active,
     set_category_active,
+    set_product_active,
     update_brand,
     update_category,
+    update_product,
 )
 from apps.common.pagination import StandardPageNumberPagination
 
@@ -48,6 +56,29 @@ def _paginated_response(
     paginator = StandardPageNumberPagination()
     page = paginator.paginate_queryset(queryset, request, view=view)
     return paginator.get_paginated_response(serializer_class(page, many=True).data)
+
+
+def _variant_inputs(raw_variants: list[dict[str, Any]]) -> list[VariantInput]:
+    return [
+        VariantInput(
+            id=cast(UUID | None, item.get("id")),
+            name_ar=cast(str, item["name_ar"]),
+            name_en=cast(str, item["name_en"]),
+            sku=cast(str, item.get("sku", "")),
+            barcode=cast(str, item.get("barcode", "")),
+            unit=cast(str, item["unit"]),
+            unit_value=cast(Decimal, item["unit_value"]),
+            sale_type=cast(str, item["sale_type"]),
+            sale_price=cast(Decimal, item["sale_price"]),
+            sale_currency=cast(str, item["sale_currency"]),
+            offer_price=cast(Decimal | None, item.get("offer_price")),
+            purchase_cost_usd=cast(Decimal, item["purchase_cost_usd"]),
+            sort_order=cast(int, item.get("sort_order", 0)),
+            is_default=cast(bool, item.get("is_default", False)),
+            is_active=cast(bool, item.get("is_active", True)),
+        )
+        for item in raw_variants
+    ]
 
 
 class CategoryListCreateView(OrganizationAPIView):
@@ -375,3 +406,216 @@ class BrandStatusView(OrganizationAPIView):
         except DjangoValidationError as exc:
             raise_api_validation_error(exc)
         return Response(BrandSerializer(brand).data)
+
+
+class ProductListCreateView(OrganizationAPIView):
+    required_permissions = {"GET": "catalog.view", "POST": "catalog.manage"}
+
+    @extend_schema(responses={status.HTTP_200_OK: ProductSerializer(many=True)})
+    def get(self, request: Request, organization_id: UUID) -> Response:
+        del organization_id
+        products = (
+            Product.objects.filter(organization=self.organization)
+            .select_related("category", "brand")
+            .prefetch_related("variants")
+        )
+        search = request.query_params.get("search", "").strip()
+        if search:
+            products = products.filter(
+                Q(name_ar__icontains=search)
+                | Q(name_en__icontains=search)
+                | Q(slug__icontains=search)
+                | Q(variants__sku__icontains=search)
+                | Q(variants__barcode__icontains=search)
+            ).distinct()
+        active = request.query_params.get("is_active")
+        if active in {"true", "false"}:
+            products = products.filter(is_active=active == "true")
+
+        raw_category_id = request.query_params.get("category_id")
+        if raw_category_id:
+            try:
+                category_id = UUID(raw_category_id)
+            except ValueError as exc:
+                raise ValidationError({"category_id": "Enter a valid UUID."}) from exc
+            products = products.filter(category_id=category_id)
+
+        raw_brand_id = request.query_params.get("brand_id")
+        if raw_brand_id == "none":
+            products = products.filter(brand__isnull=True)
+        elif raw_brand_id:
+            try:
+                brand_id = UUID(raw_brand_id)
+            except ValueError as exc:
+                raise ValidationError({"brand_id": "Enter a valid UUID or none."}) from exc
+            products = products.filter(brand_id=brand_id)
+
+        return _paginated_response(
+            request=request,
+            view=self,
+            queryset=products.order_by("sort_order", "name_ar", "id"),
+            serializer_class=ProductSerializer,
+        )
+
+    @extend_schema(
+        request=ProductWriteSerializer,
+        responses={status.HTTP_201_CREATED: ProductSerializer},
+    )
+    def post(self, request: Request, organization_id: UUID) -> Response:
+        del organization_id
+        serializer = ProductWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        category = get_object_or_404(
+            Category,
+            id=data["category_id"],
+            organization=self.organization,
+            is_active=True,
+        )
+        brand_id = data.get("brand_id")
+        brand = None
+        if brand_id is not None:
+            brand = get_object_or_404(
+                Brand,
+                id=brand_id,
+                organization=self.organization,
+                is_active=True,
+            )
+        try:
+            product = create_product(
+                organization=self.organization,
+                category=category,
+                brand=brand,
+                name_ar=cast(str, data["name_ar"]),
+                name_en=cast(str, data["name_en"]),
+                slug=cast(str, data["slug"]),
+                description_ar=cast(str, data.get("description_ar", "")),
+                description_en=cast(str, data.get("description_en", "")),
+                sort_order=cast(int, data.get("sort_order", 0)),
+                variants=_variant_inputs(cast(list[dict[str, Any]], data["variants"])),
+                performed_by=self.employee_profile,
+                audit_context=audit_context_from_request(request),
+            )
+        except DjangoValidationError as exc:
+            raise_api_validation_error(exc)
+        return Response(ProductSerializer(product).data, status=status.HTTP_201_CREATED)
+
+
+class ProductDetailView(OrganizationAPIView):
+    required_permissions = {"GET": "catalog.view", "PATCH": "catalog.manage"}
+
+    def _product(self, product_id: UUID) -> Product:
+        return get_object_or_404(
+            Product.objects.select_related("category", "brand").prefetch_related("variants"),
+            id=product_id,
+            organization=self.organization,
+        )
+
+    @extend_schema(responses={status.HTTP_200_OK: ProductSerializer})
+    def get(self, request: Request, organization_id: UUID, product_id: UUID) -> Response:
+        del request, organization_id
+        return Response(ProductSerializer(self._product(product_id)).data)
+
+    @extend_schema(
+        request=ProductUpdateSerializer,
+        responses={status.HTTP_200_OK: ProductSerializer},
+    )
+    def patch(
+        self,
+        request: Request,
+        organization_id: UUID,
+        product_id: UUID,
+    ) -> Response:
+        del organization_id
+        product = self._product(product_id)
+        serializer = ProductUpdateSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        if "category_id" not in data or data["category_id"] == product.category_id:
+            category = product.category
+        else:
+            category = get_object_or_404(
+                Category,
+                id=data["category_id"],
+                organization=self.organization,
+                is_active=True,
+            )
+
+        if "brand_id" not in data:
+            brand = product.brand
+        elif data["brand_id"] is None:
+            brand = None
+        elif data["brand_id"] == product.brand_id:
+            brand = product.brand
+        else:
+            brand = get_object_or_404(
+                Brand,
+                id=data["brand_id"],
+                organization=self.organization,
+                is_active=True,
+            )
+
+        raw_variants = data.get("variants")
+        variants = (
+            _variant_inputs(cast(list[dict[str, Any]], raw_variants))
+            if raw_variants is not None
+            else None
+        )
+        try:
+            product = update_product(
+                product,
+                category=category,
+                brand=brand,
+                name_ar=cast(str, data.get("name_ar", product.name_ar)),
+                name_en=cast(str, data.get("name_en", product.name_en)),
+                slug=cast(str, data.get("slug", product.slug)),
+                description_ar=cast(str, data.get("description_ar", product.description_ar)),
+                description_en=cast(str, data.get("description_en", product.description_en)),
+                sort_order=cast(int, data.get("sort_order", product.sort_order)),
+                variants=variants,
+                performed_by=self.employee_profile,
+                audit_context=audit_context_from_request(request),
+            )
+        except DjangoValidationError as exc:
+            raise_api_validation_error(exc)
+        product = self._product(product.id)
+        return Response(ProductSerializer(product).data)
+
+
+class ProductStatusView(OrganizationAPIView):
+    required_permissions = {"PUT": "catalog.manage"}
+
+    @extend_schema(
+        request=CatalogStatusSerializer,
+        responses={status.HTTP_200_OK: ProductSerializer},
+    )
+    def put(
+        self,
+        request: Request,
+        organization_id: UUID,
+        product_id: UUID,
+    ) -> Response:
+        del organization_id
+        product = get_object_or_404(
+            Product,
+            id=product_id,
+            organization=self.organization,
+        )
+        serializer = CatalogStatusSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            product = set_product_active(
+                product,
+                is_active=cast(bool, serializer.validated_data["is_active"]),
+                performed_by=self.employee_profile,
+                audit_context=audit_context_from_request(request),
+            )
+        except DjangoValidationError as exc:
+            raise_api_validation_error(exc)
+        product = get_object_or_404(
+            Product.objects.select_related("category", "brand").prefetch_related("variants"),
+            id=product.id,
+            organization=self.organization,
+        )
+        return Response(ProductSerializer(product).data)

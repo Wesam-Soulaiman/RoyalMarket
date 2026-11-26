@@ -1,5 +1,7 @@
 from collections import defaultdict, deque
 from collections.abc import Iterable
+from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
@@ -14,7 +16,7 @@ from apps.catalog.cache import (
     invalidate_category_tree_cache,
     set_cached_category_tree,
 )
-from apps.catalog.models import Brand, Category
+from apps.catalog.models import Brand, Category, Product, ProductVariant
 from apps.organizations.models import Organization
 
 
@@ -41,6 +43,59 @@ def _brand_values(brand: Brand) -> dict[str, object]:
         "sort_order": brand.sort_order,
         "is_active": brand.is_active,
     }
+
+
+def _product_values(product: Product) -> dict[str, object]:
+    return {
+        "category_id": str(product.category_id),
+        "brand_id": str(product.brand_id) if product.brand_id else None,
+        "name_ar": product.name_ar,
+        "name_en": product.name_en,
+        "slug": product.slug,
+        "description_ar": product.description_ar,
+        "description_en": product.description_en,
+        "sort_order": product.sort_order,
+        "is_active": product.is_active,
+    }
+
+
+def _variant_values(variant: ProductVariant) -> dict[str, object]:
+    return {
+        "product_id": str(variant.product_id),
+        "name_ar": variant.name_ar,
+        "name_en": variant.name_en,
+        "sku": variant.sku,
+        "barcode": variant.barcode,
+        "unit": variant.unit,
+        "unit_value": str(variant.unit_value),
+        "sale_type": variant.sale_type,
+        "sale_price": str(variant.sale_price),
+        "sale_currency": variant.sale_currency,
+        "offer_price": str(variant.offer_price) if variant.offer_price is not None else None,
+        "purchase_cost_usd": str(variant.purchase_cost_usd),
+        "sort_order": variant.sort_order,
+        "is_default": variant.is_default,
+        "is_active": variant.is_active,
+    }
+
+
+@dataclass(frozen=True, slots=True)
+class VariantInput:
+    name_ar: str
+    name_en: str
+    sku: str
+    barcode: str
+    unit: str
+    unit_value: Decimal
+    sale_type: str
+    sale_price: Decimal
+    sale_currency: str
+    offer_price: Decimal | None
+    purchase_cost_usd: Decimal
+    sort_order: int
+    is_default: bool
+    is_active: bool
+    id: UUID | None = None
 
 
 def _validate_parent(organization: Organization, parent: Category | None) -> None:
@@ -391,3 +446,297 @@ def set_brand_active(
         context=audit_context,
     )
     return locked_brand
+
+
+def _validate_product_relations(
+    organization: Organization,
+    category: Category,
+    brand: Brand | None,
+    *,
+    require_active: bool,
+) -> None:
+    errors: dict[str, str] = {}
+    if category.organization_id != organization.id:
+        errors["category_id"] = "The category must belong to the same organization."
+    elif require_active and not category.is_active:
+        errors["category_id"] = "The category must be active."
+    if brand is not None:
+        if brand.organization_id != organization.id:
+            errors["brand_id"] = "The brand must belong to the same organization."
+        elif require_active and not brand.is_active:
+            errors["brand_id"] = "The brand must be active."
+    if errors:
+        raise ValidationError(errors)
+
+
+def _sync_product_variants(
+    *,
+    product: Product,
+    variants: Iterable[VariantInput],
+    performed_by: EmployeeProfile | None,
+    audit_context: AuditContext | None,
+) -> None:
+    inputs = list(variants)
+    if not inputs:
+        raise ValidationError({"variants": "A product must have at least one variant."})
+
+    requested_defaults = [item for item in inputs if item.is_default]
+    if len(requested_defaults) > 1:
+        raise ValidationError({"variants": "Only one variant can be the default."})
+    if requested_defaults and not requested_defaults[0].is_active:
+        raise ValidationError({"variants": "The default variant must be active."})
+
+    existing_variants = {
+        variant.id: variant
+        for variant in ProductVariant.objects.select_for_update().filter(product=product)
+    }
+    original_default_id = next(
+        (variant_id for variant_id, variant in existing_variants.items() if variant.is_default),
+        None,
+    )
+    supplied_ids = [item.id for item in inputs if item.id is not None]
+    if len(supplied_ids) != len(set(supplied_ids)):
+        raise ValidationError({"variants": "The same variant cannot be submitted twice."})
+    unknown_ids = [variant_id for variant_id in supplied_ids if variant_id not in existing_variants]
+    if unknown_ids:
+        raise ValidationError({"variants": "A variant does not belong to this product."})
+
+    old_values = {
+        variant_id: _variant_values(variant)
+        for variant_id, variant in existing_variants.items()
+        if variant_id in supplied_ids
+    }
+    processed: list[ProductVariant] = []
+    requested_default_id: UUID | None = None
+
+    for item in inputs:
+        if item.id is None:
+            variant = ProductVariant(organization=product.organization, product=product)
+        else:
+            variant = existing_variants[item.id]
+
+        variant.name_ar = item.name_ar
+        variant.name_en = item.name_en
+        variant.sku = item.sku
+        variant.barcode = item.barcode
+        variant.unit = item.unit
+        variant.unit_value = item.unit_value
+        variant.sale_type = item.sale_type
+        variant.sale_price = item.sale_price
+        variant.sale_currency = item.sale_currency
+        variant.offer_price = item.offer_price
+        variant.purchase_cost_usd = item.purchase_cost_usd
+        variant.sort_order = item.sort_order
+        variant.is_active = item.is_active
+        variant.is_default = False
+        variant.full_clean()
+        variant.save()
+        processed.append(variant)
+        if item.is_default:
+            requested_default_id = variant.id
+
+    active_variants = list(
+        ProductVariant.objects.select_for_update()
+        .filter(product=product, is_active=True)
+        .order_by("sort_order", "id")
+    )
+    if not active_variants:
+        raise ValidationError({"variants": "A product must keep at least one active variant."})
+
+    active_ids = {variant.id for variant in active_variants}
+    current_default_id = original_default_id if original_default_id in active_ids else None
+    first_submitted_active_id = next(
+        (variant.id for variant in processed if variant.id in active_ids),
+        None,
+    )
+    default_id = (
+        requested_default_id
+        or current_default_id
+        or first_submitted_active_id
+        or active_variants[0].id
+    )
+    ProductVariant.objects.filter(product=product, is_default=True).exclude(id=default_id).update(
+        is_default=False,
+        updated_at=timezone.now(),
+    )
+    ProductVariant.objects.filter(product=product, id=default_id).update(
+        is_default=True,
+        updated_at=timezone.now(),
+    )
+
+    for variant in processed:
+        variant.refresh_from_db()
+        previous = old_values.get(variant.id)
+        current = _variant_values(variant)
+        action = "catalog.variant.created" if previous is None else "catalog.variant.updated"
+        if previous != current:
+            record_audit_event(
+                organization=product.organization,
+                actor=performed_by,
+                action=action,
+                resource_type="catalog.product_variant",
+                resource_id=variant.id,
+                old_values=previous,
+                new_values=current,
+                context=audit_context,
+            )
+
+
+@transaction.atomic
+def create_product(
+    *,
+    organization: Organization,
+    category: Category,
+    brand: Brand | None,
+    name_ar: str,
+    name_en: str,
+    slug: str,
+    variants: Iterable[VariantInput],
+    description_ar: str = "",
+    description_en: str = "",
+    sort_order: int = 0,
+    performed_by: EmployeeProfile | None = None,
+    audit_context: AuditContext | None = None,
+) -> Product:
+    locked_organization = Organization.objects.select_for_update().get(pk=organization.pk)
+    _validate_product_relations(locked_organization, category, brand, require_active=True)
+    product = Product(
+        organization=locked_organization,
+        category=category,
+        brand=brand,
+        name_ar=name_ar,
+        name_en=name_en,
+        slug=slug,
+        description_ar=description_ar,
+        description_en=description_en,
+        sort_order=sort_order,
+    )
+    product.full_clean()
+    product.save()
+    _sync_product_variants(
+        product=product,
+        variants=variants,
+        performed_by=performed_by,
+        audit_context=audit_context,
+    )
+    record_audit_event(
+        organization=locked_organization,
+        actor=performed_by,
+        action="catalog.product.created",
+        resource_type="catalog.product",
+        resource_id=product.id,
+        new_values=_product_values(product),
+        metadata={"variant_count": product.variants.count()},
+        context=audit_context,
+    )
+    return product
+
+
+@transaction.atomic
+def update_product(
+    product: Product,
+    *,
+    category: Category,
+    brand: Brand | None,
+    name_ar: str,
+    name_en: str,
+    slug: str,
+    description_ar: str,
+    description_en: str,
+    sort_order: int,
+    variants: Iterable[VariantInput] | None = None,
+    performed_by: EmployeeProfile | None = None,
+    audit_context: AuditContext | None = None,
+) -> Product:
+    locked_organization = Organization.objects.select_for_update().get(pk=product.organization_id)
+    locked_product = Product.objects.select_for_update().get(
+        pk=product.pk,
+        organization=locked_organization,
+    )
+    _validate_product_relations(locked_organization, category, brand, require_active=False)
+    old_values = _product_values(locked_product)
+    locked_product.category = category
+    locked_product.brand = brand
+    locked_product.name_ar = name_ar
+    locked_product.name_en = name_en
+    locked_product.slug = slug
+    locked_product.description_ar = description_ar
+    locked_product.description_en = description_en
+    locked_product.sort_order = sort_order
+    locked_product.full_clean()
+    locked_product.save(
+        update_fields=(
+            "category",
+            "brand",
+            "name_ar",
+            "name_en",
+            "slug",
+            "description_ar",
+            "description_en",
+            "sort_order",
+            "updated_at",
+        )
+    )
+    if variants is not None:
+        _sync_product_variants(
+            product=locked_product,
+            variants=variants,
+            performed_by=performed_by,
+            audit_context=audit_context,
+        )
+
+    new_values = _product_values(locked_product)
+    if old_values != new_values:
+        record_audit_event(
+            organization=locked_organization,
+            actor=performed_by,
+            action="catalog.product.updated",
+            resource_type="catalog.product",
+            resource_id=locked_product.id,
+            old_values=old_values,
+            new_values=new_values,
+            context=audit_context,
+        )
+    return locked_product
+
+
+@transaction.atomic
+def set_product_active(
+    product: Product,
+    *,
+    is_active: bool,
+    performed_by: EmployeeProfile | None = None,
+    audit_context: AuditContext | None = None,
+) -> Product:
+    locked_organization = Organization.objects.select_for_update().get(pk=product.organization_id)
+    locked_product = (
+        Product.objects.select_for_update(of=("self",))
+        .select_related("category", "brand")
+        .get(pk=product.pk, organization=locked_organization)
+    )
+    if locked_product.is_active == is_active:
+        return locked_product
+    if is_active:
+        _validate_product_relations(
+            locked_organization,
+            locked_product.category,
+            locked_product.brand,
+            require_active=True,
+        )
+        if not locked_product.variants.filter(is_active=True).exists():
+            raise ValidationError({"is_active": "Activate at least one product variant first."})
+
+    old_is_active = locked_product.is_active
+    locked_product.is_active = is_active
+    locked_product.save(update_fields=("is_active", "updated_at"))
+    record_audit_event(
+        organization=locked_organization,
+        actor=performed_by,
+        action=("catalog.product.activated" if is_active else "catalog.product.deactivated"),
+        resource_type="catalog.product",
+        resource_id=locked_product.id,
+        old_values={"is_active": old_is_active},
+        new_values={"is_active": is_active},
+        context=audit_context,
+    )
+    return locked_product

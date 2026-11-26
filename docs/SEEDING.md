@@ -29,6 +29,14 @@ docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen 
 
 الأمر ينشئ أقسامًا عربية وإنجليزية متعددة المستويات. إذا وجد قسمًا يحمل `slug` نفسه، يتركه كما هو ولا يستبدل أي تعديل أدخله الموظف.
 
+لإنشاء العلامات التجارية التجريبية:
+
+```powershell
+docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_brands
+```
+
+ويمكن تحديد متجر آخر باستخدام `--organization-slug=other-store`. الأمر غير مدمر ويترك أي علامة موجودة تحمل `slug` نفسه دون تعديل.
+
 ## أوامر التأسيس الحالية
 
 ```powershell
@@ -40,4 +48,7 @@ docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen 
 
 # شجرة الأقسام التجريبية
 docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_categories
+
+# العلامات التجارية التجريبية
+docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_brands
 ```

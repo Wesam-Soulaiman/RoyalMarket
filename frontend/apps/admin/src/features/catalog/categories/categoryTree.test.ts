@@ -5,8 +5,8 @@ import {
   filterCategoryTree,
   flattenCategoryTree,
   getUnavailableParentIds,
-  slugifyCategoryName,
 } from '@/features/catalog/categories/categoryTree';
+import { slugifyCatalogName } from '@/features/catalog/catalogUtils';
 
 const tree: CategoryTreeNode[] = [
   {
@@ -90,6 +90,6 @@ describe('category tree helpers', () => {
   });
 
   it('creates a URL-safe slug from an English name', () => {
-    expect(slugifyCategoryName('  Dish Soap & Colors  ')).toBe('dish-soap-colors');
+    expect(slugifyCatalogName('  Dish Soap & Colors  ')).toBe('dish-soap-colors');
   });
 });

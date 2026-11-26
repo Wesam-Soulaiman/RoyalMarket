@@ -14,6 +14,7 @@ import LoginPage from '@/features/auth/LoginPage';
 
 const DashboardPage = lazy(() => import('@/features/dashboard/DashboardPage'));
 const CategoriesPage = lazy(() => import('@/features/catalog/categories/CategoriesPage'));
+const BrandsPage = lazy(() => import('@/features/catalog/brands/BrandsPage'));
 const OtpPasswordPage = lazy(() => import('@/features/auth/OtpPasswordPage'));
 const PlaceholderPage = lazy(() => import('@/features/shared/PlaceholderPage'));
 const NotFoundPage = lazy(() => import('@/features/shared/NotFoundPage'));
@@ -50,7 +51,7 @@ export const router = createBrowserRouter([
                   },
                   {
                     path: '/catalog/brands',
-                    element: lazyPage(<PlaceholderPage titleKey="brands" />),
+                    element: lazyPage(<BrandsPage />),
                   },
                 ],
               },

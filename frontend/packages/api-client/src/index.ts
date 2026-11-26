@@ -69,6 +69,44 @@ export interface CategoryWritePayload {
 
 export type CategoryUpdatePayload = Partial<CategoryWritePayload>;
 
+export interface Brand {
+  id: string;
+  name_ar: string;
+  name_en: string;
+  slug: string;
+  description_ar: string;
+  description_en: string;
+  sort_order: number;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BrandWritePayload {
+  name_ar: string;
+  name_en: string;
+  slug: string;
+  description_ar?: string;
+  description_en?: string;
+  sort_order?: number;
+}
+
+export type BrandUpdatePayload = Partial<BrandWritePayload>;
+
+export interface BrandListParams {
+  page?: number;
+  page_size?: number;
+  search?: string;
+  is_active?: boolean;
+}
+
+export interface PaginatedResponse<T> {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: T[];
+}
+
 interface OtpPasswordCompletePayload {
   challenge_id: string;
   code: string;
@@ -239,6 +277,45 @@ export const catalogApi = {
   ): Promise<Category> => {
     const response = await apiClient.put<Category>(
       organizationPath(organizationId, `catalog/categories/${categoryId}/status/`),
+      { is_active: isActive },
+    );
+    return response.data;
+  },
+  getBrands: async (
+    organizationId: string,
+    params: BrandListParams = {},
+  ): Promise<PaginatedResponse<Brand>> => {
+    const response = await apiClient.get<PaginatedResponse<Brand>>(
+      organizationPath(organizationId, 'catalog/brands/'),
+      { params },
+    );
+    return response.data;
+  },
+  createBrand: async (organizationId: string, payload: BrandWritePayload): Promise<Brand> => {
+    const response = await apiClient.post<Brand>(
+      organizationPath(organizationId, 'catalog/brands/'),
+      payload,
+    );
+    return response.data;
+  },
+  updateBrand: async (
+    organizationId: string,
+    brandId: string,
+    payload: BrandUpdatePayload,
+  ): Promise<Brand> => {
+    const response = await apiClient.patch<Brand>(
+      organizationPath(organizationId, `catalog/brands/${brandId}/`),
+      payload,
+    );
+    return response.data;
+  },
+  setBrandActive: async (
+    organizationId: string,
+    brandId: string,
+    isActive: boolean,
+  ): Promise<Brand> => {
+    const response = await apiClient.put<Brand>(
+      organizationPath(organizationId, `catalog/brands/${brandId}/status/`),
       { is_active: isActive },
     );
     return response.data;

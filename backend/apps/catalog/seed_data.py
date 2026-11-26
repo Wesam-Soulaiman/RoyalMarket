@@ -92,3 +92,27 @@ CATEGORY_SEEDS: tuple[CategorySeed, ...] = (
 
 def count_category_seeds(seeds: tuple[CategorySeed, ...] = CATEGORY_SEEDS) -> int:
     return sum(1 + count_category_seeds(seed.children) for seed in seeds)
+
+
+@dataclass(frozen=True, slots=True)
+class BrandSeed:
+    slug: str
+    name_ar: str
+    name_en: str
+    sort_order: int
+
+
+BRAND_SEEDS: tuple[BrandSeed, ...] = (
+    BrandSeed("noura", "نورا", "Noura", 10),
+    BrandSeed("nestle", "نستله", "Nestlé", 20),
+    BrandSeed("pepsi", "بيبسي", "Pepsi", 30),
+    BrandSeed("coca-cola", "كوكا كولا", "Coca-Cola", 40),
+    BrandSeed("almarai", "المراعي", "Almarai", 50),
+    BrandSeed("durra", "الدرة", "Durra", 60),
+    BrandSeed("indomie", "إندومي", "Indomie", 70),
+    BrandSeed("ariel", "أريال", "Ariel", 80),
+    BrandSeed("persil", "برسيل", "Persil", 90),
+    BrandSeed("fairy", "فيري", "Fairy", 100),
+    BrandSeed("dettol", "ديتول", "Dettol", 110),
+    BrandSeed("pampers", "بامبرز", "Pampers", 120),
+)

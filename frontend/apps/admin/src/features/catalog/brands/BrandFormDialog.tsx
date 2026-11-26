@@ -1,0 +1,218 @@
+import { zodResolver } from '@hookform/resolvers/zod';
+import {
+  Alert,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Grid,
+  TextField,
+} from '@mui/material';
+import {
+  catalogApi,
+  normalizeApiError,
+  type Brand,
+  type BrandWritePayload,
+} from '@royalmarket/api-client';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMemo, useState, type ChangeEvent } from 'react';
+import { useForm } from 'react-hook-form';
+import { useTranslation } from 'react-i18next';
+import { toast } from 'react-toastify';
+import { z } from 'zod';
+
+import { brandQueryKey } from '@/features/catalog/brands/brandList';
+import { slugifyCatalogName } from '@/features/catalog/catalogUtils';
+
+interface BrandFormDialogProps {
+  organizationId: string;
+  brand?: Brand;
+  onClose: () => void;
+}
+
+const apiFieldMap = {
+  name_ar: 'nameAr',
+  name_en: 'nameEn',
+  slug: 'slug',
+  description_ar: 'descriptionAr',
+  description_en: 'descriptionEn',
+  sort_order: 'sortOrder',
+} as const;
+
+export default function BrandFormDialog({ organizationId, brand, onClose }: BrandFormDialogProps) {
+  const { t } = useTranslation('brands');
+  const queryClient = useQueryClient();
+  const [isSlugAutomatic, setIsSlugAutomatic] = useState(!brand);
+  const schema = useMemo(
+    () =>
+      z.object({
+        nameAr: z.string().trim().min(1, t('fieldRequired')),
+        nameEn: z.string().trim().min(1, t('fieldRequired')),
+        slug: z
+          .string()
+          .trim()
+          .min(1, t('fieldRequired'))
+          .regex(/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/, t('invalidSlug')),
+        descriptionAr: z.string(),
+        descriptionEn: z.string(),
+        sortOrder: z.number().int(t('invalidSortOrder')).min(0, t('invalidSortOrder')),
+      }),
+    [t],
+  );
+  type BrandFormValues = z.infer<typeof schema>;
+
+  const {
+    register,
+    handleSubmit,
+    setError,
+    setValue,
+    formState: { errors },
+  } = useForm<BrandFormValues>({
+    resolver: zodResolver(schema),
+    defaultValues: {
+      nameAr: brand?.name_ar ?? '',
+      nameEn: brand?.name_en ?? '',
+      slug: brand?.slug ?? '',
+      descriptionAr: brand?.description_ar ?? '',
+      descriptionEn: brand?.description_en ?? '',
+      sortOrder: brand?.sort_order ?? 0,
+    },
+  });
+
+  const mutation = useMutation({
+    mutationFn: (values: BrandFormValues) => {
+      const payload: BrandWritePayload = {
+        name_ar: values.nameAr.trim(),
+        name_en: values.nameEn.trim(),
+        slug: values.slug.trim(),
+        description_ar: values.descriptionAr.trim(),
+        description_en: values.descriptionEn.trim(),
+        sort_order: values.sortOrder,
+      };
+
+      return brand
+        ? catalogApi.updateBrand(organizationId, brand.id, payload)
+        : catalogApi.createBrand(organizationId, payload);
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: brandQueryKey(organizationId) });
+      toast.success(t(brand ? 'updateSuccess' : 'createSuccess'));
+      onClose();
+    },
+    onError: (error) => {
+      const details = normalizeApiError(error);
+      let hasFieldError = false;
+
+      for (const [apiField, messages] of Object.entries(details.fields)) {
+        const formField = apiFieldMap[apiField as keyof typeof apiFieldMap];
+        if (!formField || !messages[0]) continue;
+        setError(formField, { type: 'server', message: messages[0] });
+        hasFieldError = true;
+      }
+
+      if (!hasFieldError) toast.error(t('saveError'));
+    },
+  });
+
+  const submit = handleSubmit((values) => mutation.mutate(values));
+
+  return (
+    <Dialog open onClose={mutation.isPending ? undefined : onClose} fullWidth maxWidth="md">
+      <DialogTitle>{t(brand ? 'editBrand' : 'addBrand')}</DialogTitle>
+      <form onSubmit={(event) => void submit(event)} noValidate>
+        <DialogContent dividers>
+          <Grid container spacing={2.25}>
+            {mutation.isError &&
+            Object.keys(normalizeApiError(mutation.error).fields).length === 0 ? (
+              <Grid size={12}>
+                <Alert severity="error">{t('saveError')}</Alert>
+              </Grid>
+            ) : null}
+
+            <Grid size={{ xs: 12, md: 6 }}>
+              <TextField
+                label={t('nameAr')}
+                dir="rtl"
+                autoFocus
+                error={Boolean(errors.nameAr)}
+                helperText={errors.nameAr?.message}
+                {...register('nameAr')}
+              />
+            </Grid>
+            <Grid size={{ xs: 12, md: 6 }}>
+              <TextField
+                label={t('nameEn')}
+                dir="ltr"
+                error={Boolean(errors.nameEn)}
+                helperText={errors.nameEn?.message}
+                {...register('nameEn', {
+                  onChange: (event: ChangeEvent<HTMLInputElement>) => {
+                    if (isSlugAutomatic) {
+                      setValue('slug', slugifyCatalogName(event.target.value), {
+                        shouldValidate: true,
+                      });
+                    }
+                  },
+                })}
+              />
+            </Grid>
+
+            <Grid size={{ xs: 12, md: 8 }}>
+              <TextField
+                label={t('slug')}
+                dir="ltr"
+                error={Boolean(errors.slug)}
+                helperText={errors.slug?.message ?? t('slugHint')}
+                {...register('slug', {
+                  onChange: () => setIsSlugAutomatic(false),
+                })}
+              />
+            </Grid>
+            <Grid size={{ xs: 12, md: 4 }}>
+              <TextField
+                type="number"
+                label={t('sortOrder')}
+                error={Boolean(errors.sortOrder)}
+                helperText={errors.sortOrder?.message}
+                slotProps={{ htmlInput: { min: 0 } }}
+                {...register('sortOrder', { valueAsNumber: true })}
+              />
+            </Grid>
+
+            <Grid size={{ xs: 12, md: 6 }}>
+              <TextField
+                label={t('descriptionAr')}
+                dir="rtl"
+                multiline
+                minRows={3}
+                error={Boolean(errors.descriptionAr)}
+                helperText={errors.descriptionAr?.message}
+                {...register('descriptionAr')}
+              />
+            </Grid>
+            <Grid size={{ xs: 12, md: 6 }}>
+              <TextField
+                label={t('descriptionEn')}
+                dir="ltr"
+                multiline
+                minRows={3}
+                error={Boolean(errors.descriptionEn)}
+                helperText={errors.descriptionEn?.message}
+                {...register('descriptionEn')}
+              />
+            </Grid>
+          </Grid>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, py: 2 }}>
+          <Button color="inherit" onClick={onClose} disabled={mutation.isPending}>
+            {t('cancel')}
+          </Button>
+          <Button type="submit" variant="contained" disabled={mutation.isPending}>
+            {t(mutation.isPending ? 'saving' : 'save')}
+          </Button>
+        </DialogActions>
+      </form>
+    </Dialog>
+  );
+}

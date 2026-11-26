@@ -80,12 +80,3 @@ export function getUnavailableParentIds(
 export function countCategories(nodes: CategoryTreeNode[]): number {
   return nodes.reduce((total, category) => total + 1 + countCategories(category.children), 0);
 }
-
-export function slugifyCategoryName(value: string): string {
-  return value
-    .normalize('NFKD')
-    .toLocaleLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-}

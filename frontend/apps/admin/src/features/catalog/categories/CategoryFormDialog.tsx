@@ -27,8 +27,8 @@ import {
   categoryTreeQueryKey,
   flattenCategoryTree,
   getUnavailableParentIds,
-  slugifyCategoryName,
 } from '@/features/catalog/categories/categoryTree';
+import { slugifyCatalogName } from '@/features/catalog/catalogUtils';
 
 interface CategoryFormDialogProps {
   organizationId: string;
@@ -204,7 +204,7 @@ export default function CategoryFormDialog({
                 {...register('nameEn', {
                   onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
                     if (isSlugAutomatic) {
-                      setValue('slug', slugifyCategoryName(event.target.value), {
+                      setValue('slug', slugifyCatalogName(event.target.value), {
                         shouldValidate: true,
                       });
                     }

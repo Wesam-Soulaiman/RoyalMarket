@@ -6,14 +6,21 @@ import VisibilityOffRoundedIcon from '@mui/icons-material/VisibilityOffRounded';
 import VisibilityRoundedIcon from '@mui/icons-material/VisibilityRounded';
 import {
   Alert,
+  Box,
   Button,
+  CircularProgress,
+  FormHelperText,
   IconButton,
   InputAdornment,
   Link as MuiLink,
   Stack,
+  Step,
+  StepLabel,
+  Stepper,
   TextField,
   Typography,
 } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import { authApi, normalizeApiError, type OtpChallenge } from '@royalmarket/api-client';
 import { useMutation } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
@@ -23,15 +30,24 @@ import { Link } from 'react-router-dom';
 import { z } from 'zod';
 
 import { AuthShell } from '@/features/auth/AuthShell';
+import { OtpInput } from '@/features/auth/OtpInput';
 
 const phoneSchema = z.object({
   phoneNumber: z.string().regex(/^\+[1-9]\d{7,14}$/),
 });
-const passwordSchema = z
+
+const otpSchema = z.object({
+  code: z.string().regex(/^\d{6}$/, 'invalidCode'),
+});
+
+const newPasswordSchema = z
   .object({
-    code: z.string().regex(/^\d{6}$/),
-    password: z.string().min(8),
-    confirmPassword: z.string().min(8),
+    password: z
+      .string()
+      .min(8, 'passwordRequirements')
+      .max(128, 'passwordRequirements')
+      .refine((value) => !/^\d+$/.test(value), 'passwordRequirements'),
+    confirmPassword: z.string().min(1, 'passwordMismatch'),
   })
   .refine((values) => values.password === values.confirmPassword, {
     path: ['confirmPassword'],
@@ -39,8 +55,10 @@ const passwordSchema = z
   });
 
 type PhoneValues = z.infer<typeof phoneSchema>;
-type PasswordValues = z.infer<typeof passwordSchema>;
+type OtpValues = z.infer<typeof otpSchema>;
+type NewPasswordValues = z.infer<typeof newPasswordSchema>;
 type FlowMode = 'activation' | 'reset';
+type FlowStep = 'phone' | 'otp' | 'password' | 'success';
 
 interface OtpPasswordPageProps {
   mode: FlowMode;
@@ -50,20 +68,29 @@ interface ActiveChallenge extends OtpChallenge {
   phoneNumber: string;
 }
 
+const flowSteps: Exclude<FlowStep, 'success'>[] = ['phone', 'otp', 'password'];
+
 export default function OtpPasswordPage({ mode }: OtpPasswordPageProps) {
   const { t, i18n } = useTranslation(['auth', 'common']);
+  const [step, setStep] = useState<FlowStep>('phone');
   const [challenge, setChallenge] = useState<ActiveChallenge | null>(null);
+  const [verifiedCode, setVerifiedCode] = useState('');
   const [secondsUntilResend, setSecondsUntilResend] = useState(0);
   const [showPassword, setShowPassword] = useState(false);
-  const [completed, setCompleted] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const language = i18n.resolvedLanguage === 'en' ? 'en' : 'ar';
+
   const phoneForm = useForm<PhoneValues>({
     resolver: zodResolver(phoneSchema),
     defaultValues: { phoneNumber: '' },
   });
-  const passwordForm = useForm<PasswordValues>({
-    resolver: zodResolver(passwordSchema),
-    defaultValues: { code: '', password: '', confirmPassword: '' },
+  const otpForm = useForm<OtpValues>({
+    resolver: zodResolver(otpSchema),
+    defaultValues: { code: '' },
+  });
+  const passwordForm = useForm<NewPasswordValues>({
+    resolver: zodResolver(newPasswordSchema),
+    defaultValues: { password: '', confirmPassword: '' },
   });
 
   const requestMutation = useMutation({
@@ -74,17 +101,30 @@ export default function OtpPasswordPage({ mode }: OtpPasswordPageProps) {
     onSuccess: (result, values) => {
       setChallenge({ ...result, phoneNumber: values.phoneNumber });
       setSecondsUntilResend(result.resend_after);
+      setVerifiedCode('');
+      otpForm.reset();
       passwordForm.reset();
+      setStep('otp');
     },
   });
+
   const completeMutation = useMutation({
-    mutationFn: ({ code, password }: PasswordValues) => {
-      if (!challenge) throw new Error('Missing OTP challenge.');
+    mutationFn: ({ password }: NewPasswordValues) => {
+      if (!challenge || !verifiedCode) throw new Error('Missing OTP challenge.');
       return mode === 'activation'
-        ? authApi.completeActivation(challenge.challenge_id, code, password)
-        : authApi.completePasswordReset(challenge.challenge_id, code, password);
+        ? authApi.completeActivation(challenge.challenge_id, verifiedCode, password)
+        : authApi.completePasswordReset(challenge.challenge_id, verifiedCode, password);
     },
-    onSuccess: () => setCompleted(true),
+    onSuccess: () => setStep('success'),
+    onError: (error) => {
+      const normalizedError = normalizeApiError(error);
+      if (normalizedError.code === 'otp_invalid_or_expired') {
+        otpForm.setError('code', { type: 'server', message: 'invalidOtp' });
+        setStep('otp');
+      } else if (normalizedError.fields.new_password?.length) {
+        passwordForm.setError('password', { type: 'server', message: 'passwordRejected' });
+      }
+    },
   });
 
   useEffect(() => {
@@ -99,55 +139,89 @@ export default function OtpPasswordPage({ mode }: OtpPasswordPageProps) {
     const error = requestMutation.error ?? completeMutation.error;
     return error ? normalizeApiError(error) : null;
   }, [completeMutation.error, requestMutation.error]);
+
   const errorMessage = normalizedError
     ? t(
-        normalizedError.code === 'otp_invalid_or_expired'
-          ? 'auth:invalidOtp'
-          : normalizedError.code === 'otp_rate_limited'
-            ? 'auth:rateLimited'
-            : normalizedError.code === 'otp_service_unavailable'
-              ? 'auth:serviceUnavailable'
-              : normalizedError.code === 'account_already_activated'
-                ? 'auth:accountAlreadyActivated'
-                : 'auth:genericError',
+        normalizedError.fields.new_password?.length
+          ? 'auth:passwordRejected'
+          : normalizedError.code === 'otp_invalid_or_expired'
+            ? 'auth:invalidOtp'
+            : normalizedError.code === 'otp_rate_limited'
+              ? 'auth:rateLimited'
+              : normalizedError.code === 'otp_service_unavailable'
+                ? 'auth:serviceUnavailable'
+                : normalizedError.code === 'account_already_activated'
+                  ? 'auth:accountAlreadyActivated'
+                  : 'auth:genericError',
       )
     : null;
 
-  const title = t(mode === 'activation' ? 'auth:activationTitle' : 'auth:resetTitle');
-  const subtitle = challenge
-    ? t('auth:codeAndPasswordSubtitle', { phone: challenge.phoneNumber })
-    : t(mode === 'activation' ? 'auth:activationSubtitle' : 'auth:resetSubtitle');
+  const activeStep = step === 'success' ? flowSteps.length : flowSteps.indexOf(step);
+  const title = t(
+    step === 'success'
+      ? 'auth:operationComplete'
+      : mode === 'activation'
+        ? 'auth:activationTitle'
+        : 'auth:resetTitle',
+  );
+  const subtitle =
+    step === 'success'
+      ? t('auth:signInWithNewPassword')
+      : step === 'phone'
+        ? t(mode === 'activation' ? 'auth:activationSubtitle' : 'auth:resetSubtitle')
+        : step === 'otp'
+          ? t('auth:otpStepSubtitle')
+          : t('auth:passwordStepSubtitle');
+
+  const clearCompletionError = () => {
+    if (completeMutation.isError) completeMutation.reset();
+  };
+
+  const changePhone = () => {
+    requestMutation.reset();
+    completeMutation.reset();
+    setChallenge(null);
+    setVerifiedCode('');
+    setStep('phone');
+    otpForm.reset();
+    passwordForm.reset();
+  };
 
   const resend = () => {
-    if (!challenge || secondsUntilResend > 0) return;
+    if (!challenge || secondsUntilResend > 0 || requestMutation.isPending) return;
+    requestMutation.reset();
     requestMutation.mutate({ phoneNumber: challenge.phoneNumber });
   };
 
   return (
     <AuthShell
-      title={completed ? t('auth:operationComplete') : title}
-      subtitle={completed ? t('auth:signInWithNewPassword') : subtitle}
+      title={title}
+      subtitle={subtitle}
       footer={
-        !completed && (
+        step !== 'success' && (
           <MuiLink component={Link} to="/login" underline="hover" sx={{ fontWeight: 650 }}>
             {t('auth:backToLogin')}
           </MuiLink>
         )
       }
     >
+      {step !== 'success' && (
+        <Stepper activeStep={activeStep} alternativeLabel>
+          <Step>
+            <StepLabel>{t('auth:stepPhone')}</StepLabel>
+          </Step>
+          <Step>
+            <StepLabel>{t('auth:stepCode')}</StepLabel>
+          </Step>
+          <Step>
+            <StepLabel>{t('auth:stepPassword')}</StepLabel>
+          </Step>
+        </Stepper>
+      )}
+
       {errorMessage && <Alert severity="error">{errorMessage}</Alert>}
 
-      {completed ? (
-        <Stack spacing={2.5} sx={{ alignItems: 'center', textAlign: 'center' }}>
-          <CheckCircleRoundedIcon color="success" sx={{ fontSize: 64 }} />
-          <Typography>
-            {t(mode === 'activation' ? 'auth:activationSuccess' : 'auth:resetSuccess')}
-          </Typography>
-          <Button component={Link} to="/login" variant="contained" size="large" fullWidth>
-            {t('auth:goToLogin')}
-          </Button>
-        </Stack>
-      ) : !challenge ? (
+      {step === 'phone' && (
         <Stack
           component="form"
           noValidate
@@ -187,10 +261,92 @@ export default function OtpPasswordPage({ mode }: OtpPasswordPageProps) {
             variant="contained"
             disabled={requestMutation.isPending}
           >
-            {requestMutation.isPending ? t('auth:sending') : t('auth:sendCode')}
+            {requestMutation.isPending ? (
+              <CircularProgress size={24} color="inherit" />
+            ) : (
+              t('auth:sendCode')
+            )}
           </Button>
         </Stack>
-      ) : (
+      )}
+
+      {step === 'otp' && challenge && (
+        <Stack
+          component="form"
+          noValidate
+          spacing={2.25}
+          onSubmit={(event) => {
+            void otpForm.handleSubmit(({ code }) => {
+              setVerifiedCode(code);
+              clearCompletionError();
+              passwordForm.clearErrors();
+              setStep('password');
+            })(event);
+          }}
+        >
+          <Alert severity="info">
+            {t('auth:otpSentTo')}{' '}
+            <Typography component="span" sx={{ fontWeight: 800 }} dir="ltr">
+              {challenge.phoneNumber}
+            </Typography>
+          </Alert>
+
+          <Controller
+            name="code"
+            control={otpForm.control}
+            render={({ field, fieldState }) => (
+              <Stack spacing={1}>
+                <OtpInput
+                  value={field.value}
+                  onChange={(value) => {
+                    field.onChange(value);
+                    otpForm.clearErrors('code');
+                    clearCompletionError();
+                  }}
+                  getDigitLabel={(position) => t('auth:codeDigitLabel', { position })}
+                  autoFocus
+                  disabled={completeMutation.isPending}
+                  error={fieldState.invalid}
+                />
+                <FormHelperText
+                  error={fieldState.invalid}
+                  sx={{ textAlign: 'center', minHeight: 20 }}
+                >
+                  {fieldState.error?.message
+                    ? t(`auth:${fieldState.error.message}`)
+                    : t('auth:codeHint')}
+                </FormHelperText>
+              </Stack>
+            )}
+          />
+
+          <Button type="submit" size="large" variant="contained">
+            {t('auth:verifyCode')}
+          </Button>
+          <Stack
+            direction={{ xs: 'column', sm: 'row' }}
+            spacing={1}
+            sx={{ justifyContent: 'space-between' }}
+          >
+            <Button color="inherit" onClick={changePhone}>
+              {t('auth:changePhone')}
+            </Button>
+            <Button
+              color="primary"
+              onClick={resend}
+              disabled={secondsUntilResend > 0 || requestMutation.isPending}
+            >
+              {requestMutation.isPending
+                ? t('auth:sending')
+                : secondsUntilResend > 0
+                  ? t('auth:resendIn', { seconds: secondsUntilResend })
+                  : t('auth:resend')}
+            </Button>
+          </Stack>
+        </Stack>
+      )}
+
+      {step === 'password' && (
         <Stack
           component="form"
           noValidate
@@ -200,41 +356,26 @@ export default function OtpPasswordPage({ mode }: OtpPasswordPageProps) {
           }}
         >
           <Controller
-            name="code"
-            control={passwordForm.control}
-            render={({ field, fieldState }) => (
-              <TextField
-                {...field}
-                autoFocus
-                dir="ltr"
-                label={t('auth:codeLabel')}
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                error={fieldState.invalid}
-                helperText={fieldState.invalid ? t('auth:invalidCode') : ' '}
-                onChange={(event) =>
-                  field.onChange(event.target.value.replace(/\D/g, '').slice(0, 6))
-                }
-                slotProps={{
-                  htmlInput: {
-                    maxLength: 6,
-                    style: { letterSpacing: '0.45em', textAlign: 'center' },
-                  },
-                }}
-              />
-            )}
-          />
-          <Controller
             name="password"
             control={passwordForm.control}
             render={({ field, fieldState }) => (
               <TextField
                 {...field}
+                autoFocus
                 label={t('auth:newPasswordLabel')}
                 type={showPassword ? 'text' : 'password'}
                 autoComplete="new-password"
                 error={fieldState.invalid}
-                helperText={fieldState.invalid ? t('auth:passwordRequirements') : ' '}
+                helperText={
+                  fieldState.error?.message
+                    ? t(`auth:${fieldState.error.message}`)
+                    : t('auth:passwordRequirements')
+                }
+                onChange={(event) => {
+                  field.onChange(event);
+                  passwordForm.clearErrors('password');
+                  clearCompletionError();
+                }}
                 slotProps={{
                   input: {
                     startAdornment: (
@@ -265,10 +406,34 @@ export default function OtpPasswordPage({ mode }: OtpPasswordPageProps) {
               <TextField
                 {...field}
                 label={t('auth:confirmPasswordLabel')}
-                type={showPassword ? 'text' : 'password'}
+                type={showConfirmPassword ? 'text' : 'password'}
                 autoComplete="new-password"
                 error={fieldState.invalid}
-                helperText={fieldState.invalid ? t('auth:passwordMismatch') : ' '}
+                helperText={fieldState.error?.message ? t(`auth:${fieldState.error.message}`) : ' '}
+                slotProps={{
+                  input: {
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <LockOutlinedIcon fontSize="small" />
+                      </InputAdornment>
+                    ),
+                    endAdornment: (
+                      <InputAdornment position="end">
+                        <IconButton
+                          edge="end"
+                          onClick={() => setShowConfirmPassword((current) => !current)}
+                          aria-label={t('auth:togglePassword')}
+                        >
+                          {showConfirmPassword ? (
+                            <VisibilityOffRoundedIcon />
+                          ) : (
+                            <VisibilityRoundedIcon />
+                          )}
+                        </IconButton>
+                      </InputAdornment>
+                    ),
+                  },
+                }}
               />
             )}
           />
@@ -278,26 +443,46 @@ export default function OtpPasswordPage({ mode }: OtpPasswordPageProps) {
             variant="contained"
             disabled={completeMutation.isPending}
           >
-            {completeMutation.isPending ? t('auth:saving') : t('auth:savePassword')}
+            {completeMutation.isPending ? (
+              <CircularProgress size={24} color="inherit" />
+            ) : (
+              t('auth:savePassword')
+            )}
           </Button>
-          <Stack
-            direction={{ xs: 'column', sm: 'row' }}
-            spacing={1}
-            sx={{ justifyContent: 'space-between' }}
+          <Button
+            color="inherit"
+            onClick={() => {
+              clearCompletionError();
+              setStep('otp');
+            }}
           >
-            <Button color="inherit" onClick={() => setChallenge(null)}>
-              {t('auth:changePhone')}
-            </Button>
-            <Button
-              color="primary"
-              onClick={resend}
-              disabled={secondsUntilResend > 0 || requestMutation.isPending}
-            >
-              {secondsUntilResend > 0
-                ? t('auth:resendIn', { seconds: secondsUntilResend })
-                : t('auth:resend')}
-            </Button>
-          </Stack>
+            {t('auth:backToCode')}
+          </Button>
+        </Stack>
+      )}
+
+      {step === 'success' && (
+        <Stack spacing={2.5} sx={{ alignItems: 'center', textAlign: 'center' }}>
+          <Box
+            sx={(theme) => ({
+              width: 74,
+              height: 74,
+              borderRadius: '50%',
+              display: 'grid',
+              placeItems: 'center',
+              color: theme.palette.success.contrastText,
+              bgcolor: 'success.main',
+              boxShadow: `0 20px 45px ${alpha(theme.palette.success.main, 0.25)}`,
+            })}
+          >
+            <CheckCircleRoundedIcon fontSize="large" />
+          </Box>
+          <Typography>
+            {t(mode === 'activation' ? 'auth:activationSuccess' : 'auth:resetSuccess')}
+          </Typography>
+          <Button component={Link} to="/login" variant="contained" size="large" fullWidth>
+            {t('auth:goToLogin')}
+          </Button>
         </Stack>
       )}
     </AuthShell>

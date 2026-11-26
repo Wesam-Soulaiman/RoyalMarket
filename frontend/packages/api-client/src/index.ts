@@ -30,6 +30,45 @@ export interface OtpChallenge {
   resend_after: number;
 }
 
+export interface Category {
+  id: string;
+  parent: string | null;
+  name_ar: string;
+  name_en: string;
+  slug: string;
+  description_ar: string;
+  description_en: string;
+  sort_order: number;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CategoryTreeNode {
+  id: string;
+  parent_id: string | null;
+  name_ar: string;
+  name_en: string;
+  slug: string;
+  description_ar: string;
+  description_en: string;
+  sort_order: number;
+  is_active: boolean;
+  children: CategoryTreeNode[];
+}
+
+export interface CategoryWritePayload {
+  parent_id?: string | null;
+  name_ar: string;
+  name_en: string;
+  slug: string;
+  description_ar?: string;
+  description_en?: string;
+  sort_order?: number;
+}
+
+export type CategoryUpdatePayload = Partial<CategoryWritePayload>;
+
 interface OtpPasswordCompletePayload {
   challenge_id: string;
   code: string;
@@ -158,6 +197,51 @@ export const authApi = {
   logout: async () => {
     await apiClient.post('/auth/logout/');
     csrfToken = null;
+  },
+};
+
+export const catalogApi = {
+  getCategoryTree: async (
+    organizationId: string,
+    includeInactive = false,
+  ): Promise<CategoryTreeNode[]> => {
+    const response = await apiClient.get<CategoryTreeNode[]>(
+      organizationPath(organizationId, 'catalog/categories/tree/'),
+      { params: { include_inactive: includeInactive } },
+    );
+    return response.data;
+  },
+  createCategory: async (
+    organizationId: string,
+    payload: CategoryWritePayload,
+  ): Promise<Category> => {
+    const response = await apiClient.post<Category>(
+      organizationPath(organizationId, 'catalog/categories/'),
+      payload,
+    );
+    return response.data;
+  },
+  updateCategory: async (
+    organizationId: string,
+    categoryId: string,
+    payload: CategoryUpdatePayload,
+  ): Promise<Category> => {
+    const response = await apiClient.patch<Category>(
+      organizationPath(organizationId, `catalog/categories/${categoryId}/`),
+      payload,
+    );
+    return response.data;
+  },
+  setCategoryActive: async (
+    organizationId: string,
+    categoryId: string,
+    isActive: boolean,
+  ): Promise<Category> => {
+    const response = await apiClient.put<Category>(
+      organizationPath(organizationId, `catalog/categories/${categoryId}/status/`),
+      { is_active: isActive },
+    );
+    return response.data;
   },
 };
 

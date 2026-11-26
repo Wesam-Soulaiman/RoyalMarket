@@ -13,6 +13,7 @@ import { FullPageLoader } from '@/components/FullPageLoader';
 import LoginPage from '@/features/auth/LoginPage';
 
 const DashboardPage = lazy(() => import('@/features/dashboard/DashboardPage'));
+const CategoriesPage = lazy(() => import('@/features/catalog/categories/CategoriesPage'));
 const OtpPasswordPage = lazy(() => import('@/features/auth/OtpPasswordPage'));
 const PlaceholderPage = lazy(() => import('@/features/shared/PlaceholderPage'));
 const NotFoundPage = lazy(() => import('@/features/shared/NotFoundPage'));
@@ -45,7 +46,7 @@ export const router = createBrowserRouter([
                 children: [
                   {
                     path: '/catalog/categories',
-                    element: lazyPage(<PlaceholderPage titleKey="categories" />),
+                    element: lazyPage(<CategoriesPage />),
                   },
                   {
                     path: '/catalog/brands',

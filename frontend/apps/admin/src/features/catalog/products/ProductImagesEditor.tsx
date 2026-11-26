@@ -23,6 +23,7 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import {
   catalogApi,
   normalizeApiError,
@@ -30,12 +31,14 @@ import {
   type ProductImage,
 } from '@royalmarket/api-client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState, type ChangeEvent } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { type FileRejection, useDropzone } from 'react-dropzone';
 import Skeleton from 'react-loading-skeleton';
 import { toast } from 'react-toastify';
 
 import {
+  maxProductImageBytes,
   moveProductImage,
   productImageFileError,
   productImagesQueryKey,
@@ -129,9 +132,7 @@ export function ProductImagesEditor({ organizationId, product }: ProductImagesEd
     uploadMutation.isPending || orderMutation.isPending || deleteMutation.isPending;
   const primaryImageId = images.find((image) => image.is_primary)?.id ?? null;
 
-  const uploadFiles = (event: ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(event.target.files ?? []);
-    event.target.value = '';
+  const uploadFiles = (files: File[]) => {
     if (files.length === 0) return;
     const fileError = productImageFileError(files);
     if (fileError) {
@@ -141,6 +142,26 @@ export function ProductImagesEditor({ organizationId, product }: ProductImagesEd
     uploadMutation.mutate(files);
   };
 
+  const rejectFiles = (rejections: FileRejection[]) => {
+    const hasOversizedFile = rejections.some(({ errors }) =>
+      errors.some(({ code }) => code === 'file-too-large'),
+    );
+    toast.error(t(hasOversizedFile ? 'images.tooLarge' : 'images.invalidType'));
+  };
+
+  const { getInputProps, getRootProps, isDragAccept, isDragActive, isDragReject } = useDropzone({
+    accept: {
+      'image/jpeg': ['.jpg', '.jpeg'],
+      'image/png': ['.png'],
+      'image/webp': ['.webp'],
+    },
+    disabled: isMutating,
+    maxSize: maxProductImageBytes,
+    multiple: true,
+    onDropAccepted: uploadFiles,
+    onDropRejected: rejectFiles,
+  });
+
   const moveImage = (currentIndex: number, nextIndex: number) => {
     const ordered = moveProductImage(images, currentIndex, nextIndex);
     if (ordered !== images) orderMutation.mutate({ ordered, primaryId: primaryImageId });
@@ -148,42 +169,112 @@ export function ProductImagesEditor({ organizationId, product }: ProductImagesEd
 
   return (
     <Stack spacing={2}>
-      <Stack
-        direction={{ xs: 'column', sm: 'row' }}
-        spacing={1}
-        sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between' }}
-      >
-        <Box>
-          <Typography variant="h6">{t('images.title')}</Typography>
-          <Typography variant="body2" color="text.secondary">
-            {t('images.description')}
-          </Typography>
-        </Box>
-        <Button
-          component="label"
-          variant="outlined"
-          startIcon={<CloudUploadRoundedIcon />}
-          disabled={isMutating}
-        >
-          {t('images.upload')}
-          <input
-            hidden
-            multiple
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            onChange={uploadFiles}
-          />
-        </Button>
-      </Stack>
+      <Box>
+        <Typography variant="h6">{t('images.title')}</Typography>
+        <Typography variant="body2" color="text.secondary">
+          {t('images.description')}
+        </Typography>
+      </Box>
 
-      {uploadMutation.isPending ? (
-        <Box>
-          <LinearProgress />
+      <Paper
+        {...getRootProps({ role: 'button', 'aria-label': t('images.dropzoneAria') })}
+        variant="outlined"
+        sx={(theme) => {
+          const activeColor = isDragReject ? theme.palette.error.main : theme.palette.primary.main;
+          return {
+            position: 'relative',
+            overflow: 'hidden',
+            borderStyle: 'dashed',
+            borderWidth: 2,
+            borderColor: isDragActive ? activeColor : theme.palette.divider,
+            bgcolor: isDragActive
+              ? alpha(activeColor, 0.07)
+              : alpha(theme.palette.primary.main, 0.02),
+            cursor: isMutating ? 'not-allowed' : 'pointer',
+            opacity: isMutating ? 0.72 : 1,
+            transition: theme.transitions.create(
+              ['border-color', 'background-color', 'box-shadow', 'transform'],
+              { duration: theme.transitions.duration.shorter },
+            ),
+            transform: isDragAccept ? 'translateY(-2px)' : 'none',
+            boxShadow: isDragAccept
+              ? `0 12px 32px ${alpha(theme.palette.primary.main, 0.12)}`
+              : 'none',
+            '&:hover': isMutating
+              ? undefined
+              : {
+                  borderColor: theme.palette.primary.main,
+                  bgcolor: alpha(theme.palette.primary.main, 0.05),
+                },
+            '&:focus-visible': {
+              outline: `3px solid ${alpha(theme.palette.primary.main, 0.28)}`,
+              outlineOffset: 3,
+            },
+          };
+        }}
+      >
+        <input {...getInputProps()} />
+        <Stack
+          spacing={1.25}
+          sx={{ minHeight: 220, px: 3, py: 3.5, alignItems: 'center', justifyContent: 'center' }}
+        >
+          <Box
+            sx={(theme) => ({
+              width: 68,
+              height: 68,
+              borderRadius: 3,
+              display: 'grid',
+              placeItems: 'center',
+              color: isDragReject ? 'error.main' : 'primary.main',
+              bgcolor: alpha(
+                isDragReject ? theme.palette.error.main : theme.palette.primary.main,
+                0.1,
+              ),
+            })}
+          >
+            <CloudUploadRoundedIcon sx={{ fontSize: 38 }} />
+          </Box>
+          <Box sx={{ textAlign: 'center' }}>
+            <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+              {isDragReject
+                ? t('images.dragReject')
+                : isDragAccept
+                  ? t('images.dragAccept')
+                  : t('images.dragTitle')}
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+              {t('images.dragSubtitle')}
+            </Typography>
+          </Box>
+          <Box
+            component="span"
+            sx={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              minHeight: 36,
+              px: 2,
+              borderRadius: 2,
+              bgcolor: 'primary.main',
+              color: 'primary.contrastText',
+              fontSize: '0.875rem',
+              fontWeight: 700,
+            }}
+          >
+            {t('images.browse')}
+          </Box>
           <Typography variant="caption" color="text.secondary">
-            {t('images.uploading')}
+            {t('images.formats')}
           </Typography>
-        </Box>
-      ) : null}
+          {uploadMutation.isPending ? (
+            <Box sx={{ width: 'min(100%, 360px)', textAlign: 'center' }}>
+              <LinearProgress sx={{ mb: 0.75, borderRadius: 999 }} />
+              <Typography variant="caption" color="text.secondary">
+                {t('images.uploading')}
+              </Typography>
+            </Box>
+          ) : null}
+        </Stack>
+      </Paper>
       {imagesQuery.isError ? <Alert severity="error">{t('images.loadError')}</Alert> : null}
       {images.length === 0 ? <Alert severity="info">{t('images.empty')}</Alert> : null}
 

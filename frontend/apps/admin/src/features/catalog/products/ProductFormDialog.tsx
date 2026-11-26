@@ -378,7 +378,7 @@ export default function ProductFormDialog({
                     })}
                   />
                 </Grid>
-                <Grid size={{ xs: 12, md: 5 }}>
+                <Grid size={{ xs: 12, md: 6 }}>
                   <Controller
                     name="categoryId"
                     control={control}
@@ -402,7 +402,7 @@ export default function ProductFormDialog({
                     )}
                   />
                 </Grid>
-                <Grid size={{ xs: 12, md: 4 }}>
+                <Grid size={{ xs: 12, md: 6 }}>
                   <Controller
                     name="brandId"
                     control={control}
@@ -426,7 +426,16 @@ export default function ProductFormDialog({
                     )}
                   />
                 </Grid>
-                <Grid size={{ xs: 12, md: 3 }}>
+                <Grid size={{ xs: 12, md: 8 }}>
+                  <TextField
+                    label={t('slug')}
+                    dir="ltr"
+                    error={Boolean(errors.slug)}
+                    helperText={errors.slug?.message ?? t('slugHint')}
+                    {...register('slug', { onChange: () => setIsSlugAutomatic(false) })}
+                  />
+                </Grid>
+                <Grid size={{ xs: 12, md: 4 }}>
                   <TextField
                     type="number"
                     label={t('sortOrder')}
@@ -436,16 +445,6 @@ export default function ProductFormDialog({
                     {...register('sortOrder', { valueAsNumber: true })}
                   />
                 </Grid>
-                <Grid size={{ xs: 12, md: 6 }}>
-                  <TextField
-                    label={t('slug')}
-                    dir="ltr"
-                    error={Boolean(errors.slug)}
-                    helperText={errors.slug?.message ?? t('slugHint')}
-                    {...register('slug', { onChange: () => setIsSlugAutomatic(false) })}
-                  />
-                </Grid>
-                <Grid size={{ xs: 12, md: 6 }} />
                 <Grid size={{ xs: 12, md: 6 }}>
                   <TextField
                     label={t('descriptionAr')}

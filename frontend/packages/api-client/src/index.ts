@@ -1,4 +1,4 @@
-import axios, { AxiosError, type AxiosRequestConfig } from 'axios';
+import axios, { type AxiosError, type AxiosRequestConfig } from 'axios';
 
 export interface OrganizationSummary {
   id: string;
@@ -110,7 +110,7 @@ apiClient.interceptors.response.use(undefined, async (error: AxiosError) => {
 });
 
 export const authApi = {
-  login: async (phoneNumber: string, password: string) => {
+  login: async (phoneNumber: string, password: string): Promise<UserSession> => {
     const response = await apiClient.post<UserSession>('/auth/login/', {
       phone_number: phoneNumber,
       password,

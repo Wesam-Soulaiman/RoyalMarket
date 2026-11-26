@@ -14,7 +14,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import { authApi, normalizeApiError } from '@royalmarket/api-client';
+import { authApi, normalizeApiError, type UserSession } from '@royalmarket/api-client';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
@@ -43,7 +43,8 @@ export default function LoginPage() {
   });
 
   const loginMutation = useMutation({
-    mutationFn: ({ phoneNumber, password }: LoginValues) => authApi.login(phoneNumber, password),
+    mutationFn: ({ phoneNumber, password }: LoginValues): Promise<UserSession> =>
+      authApi.login(phoneNumber, password),
     onSuccess: (user) => {
       queryClient.setQueryData(authQueryKey, user);
       void navigate('/', { replace: true });

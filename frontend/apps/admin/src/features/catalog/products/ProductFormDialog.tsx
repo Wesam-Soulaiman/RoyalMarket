@@ -426,7 +426,7 @@ export default function ProductFormDialog({
                     )}
                   />
                 </Grid>
-                <Grid size={{ xs: 12, md: 8 }}>
+                <Grid size={{ xs: 12, md: 6 }}>
                   <TextField
                     label={t('slug')}
                     dir="ltr"
@@ -435,7 +435,7 @@ export default function ProductFormDialog({
                     {...register('slug', { onChange: () => setIsSlugAutomatic(false) })}
                   />
                 </Grid>
-                <Grid size={{ xs: 12, md: 4 }}>
+                <Grid size={{ xs: 12, md: 6 }}>
                   <TextField
                     type="number"
                     label={t('sortOrder')}

@@ -13,6 +13,7 @@ import SellOutlinedIcon from '@mui/icons-material/SellOutlined';
 import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined';
 import StorefrontOutlinedIcon from '@mui/icons-material/StorefrontOutlined';
 import TranslateRoundedIcon from '@mui/icons-material/TranslateRounded';
+import WarehouseOutlinedIcon from '@mui/icons-material/WarehouseOutlined';
 import {
   Avatar,
   Box,
@@ -70,6 +71,13 @@ const navItems: NavItem[] = [
     path: '/catalog/categories',
     icon: CategoryOutlinedIcon,
     permission: 'catalog.view',
+    section: 'catalog',
+  },
+  {
+    labelKey: 'inventory',
+    path: '/inventory',
+    icon: WarehouseOutlinedIcon,
+    permission: 'inventory.view',
     section: 'catalog',
   },
   {

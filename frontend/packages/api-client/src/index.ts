@@ -288,6 +288,111 @@ export interface ProductImageUpdatePayload {
   is_primary?: boolean;
 }
 
+export type InventoryStockStatus = 'all' | 'in_stock' | 'low_stock' | 'out_of_stock';
+export type InventoryExpiryFilter = 'all' | 'expired' | '7' | '15' | '30' | 'none';
+
+export interface InventoryBalance {
+  id: string;
+  warehouse: string;
+  warehouse_name_ar: string;
+  warehouse_name_en: string;
+  warehouse_code: string;
+  variant: string;
+  product_id: string;
+  product_name_ar: string;
+  product_name_en: string;
+  category_id: string;
+  category_name_ar: string;
+  category_name_en: string;
+  variant_name_ar: string;
+  variant_name_en: string;
+  sku: string;
+  barcode: string;
+  unit: ProductUnit;
+  unit_value: string;
+  on_hand: string;
+  reserved: string;
+  available: string;
+  low_stock_threshold: string;
+  nearest_expiry_date: string | null;
+  days_until_expiry: number | null;
+  is_low_stock: boolean;
+  is_out_of_stock: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface InventorySummary {
+  total: number;
+  in_stock: number;
+  low_stock: number;
+  out_of_stock: number;
+  expired: number;
+  expiring_soon: number;
+}
+
+export interface InventoryListParams {
+  page?: number;
+  page_size?: number;
+  search?: string;
+  warehouse_id?: string;
+  category_id?: string;
+  stock_status?: InventoryStockStatus;
+  expiry?: InventoryExpiryFilter;
+}
+
+export type StockMovementType =
+  | 'opening'
+  | 'purchase_receipt'
+  | 'reservation'
+  | 'reservation_release'
+  | 'online_sale'
+  | 'pos_sale'
+  | 'return_good'
+  | 'return_damaged'
+  | 'expiry'
+  | 'loss'
+  | 'count_adjustment'
+  | 'admin_adjustment';
+
+export interface StockMovement {
+  id: string;
+  balance: string;
+  warehouse: string;
+  warehouse_name_ar: string;
+  warehouse_name_en: string;
+  variant: string;
+  product_name_ar: string;
+  product_name_en: string;
+  variant_name_ar: string;
+  variant_name_en: string;
+  sku: string;
+  movement_type: StockMovementType;
+  on_hand_before: string;
+  on_hand_delta: string;
+  on_hand_after: string;
+  reserved_before: string;
+  reserved_delta: string;
+  reserved_after: string;
+  unit: ProductUnit;
+  unit_value: string;
+  reason: string;
+  reference_type: string;
+  reference_id: string;
+  actor: string | null;
+  actor_name: string | null;
+  actor_employee_code: string | null;
+  created_at: string;
+}
+
+export interface StockMovementListParams {
+  page?: number;
+  page_size?: number;
+  balance_id?: string;
+  variant_id?: string;
+  movement_type?: StockMovementType;
+}
+
 export interface PaginatedResponse<T> {
   count: number;
   next: string | null;
@@ -602,6 +707,57 @@ export const catalogApi = {
     await apiClient.delete(
       organizationPath(organizationId, `catalog/products/${productId}/images/${imageId}/`),
     );
+  },
+};
+
+export const inventoryApi = {
+  getBalances: async (
+    organizationId: string,
+    params: InventoryListParams = {},
+  ): Promise<PaginatedResponse<InventoryBalance>> => {
+    const response = await apiClient.get<PaginatedResponse<InventoryBalance>>(
+      organizationPath(organizationId, 'inventory/balances/'),
+      { params },
+    );
+    return response.data;
+  },
+  getSummary: async (organizationId: string): Promise<InventorySummary> => {
+    const response = await apiClient.get<InventorySummary>(
+      organizationPath(organizationId, 'inventory/summary/'),
+    );
+    return response.data;
+  },
+  adjustBalance: async (
+    organizationId: string,
+    balanceId: string,
+    payload: { new_on_hand: string; reason: string },
+  ): Promise<InventoryBalance> => {
+    const response = await apiClient.post<InventoryBalance>(
+      organizationPath(organizationId, `inventory/balances/${balanceId}/adjust/`),
+      payload,
+    );
+    return response.data;
+  },
+  updateBalanceSettings: async (
+    organizationId: string,
+    balanceId: string,
+    payload: { low_stock_threshold: string; nearest_expiry_date: string | null },
+  ): Promise<InventoryBalance> => {
+    const response = await apiClient.patch<InventoryBalance>(
+      organizationPath(organizationId, `inventory/balances/${balanceId}/settings/`),
+      payload,
+    );
+    return response.data;
+  },
+  getMovements: async (
+    organizationId: string,
+    params: StockMovementListParams = {},
+  ): Promise<PaginatedResponse<StockMovement>> => {
+    const response = await apiClient.get<PaginatedResponse<StockMovement>>(
+      organizationPath(organizationId, 'inventory/movements/'),
+      { params },
+    );
+    return response.data;
   },
 };
 

@@ -806,6 +806,9 @@ def _sync_product_variants(
         variant.is_default = False
         variant.full_clean()
         variant.save()
+        from apps.inventory.services import ensure_variant_balances
+
+        ensure_variant_balances(variant)
         _set_variant_option_selections(
             product=product,
             variant=variant,

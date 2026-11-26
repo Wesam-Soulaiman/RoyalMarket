@@ -43,6 +43,16 @@ docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen 
 docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_products
 ```
 
+## مخزون تجريبي قابل للتدقيق
+
+بعد إنشاء المنتجات يمكن تهيئة رصيد تجريبي لكل خيار منتج في المستودع الفعّال:
+
+```powershell
+docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_inventory
+```
+
+يشغّل `seed_inventory` بذور المنتجات المطلوبة أولًا، ثم ينشئ الأرصدة المفقودة ويسجل الكمية الافتتاحية كحركة مخزون فعلية. الأمر قابل لإعادة التشغيل وغير مدمر؛ أي رصيد لديه حركة سابقة أو كمية فعلية يتركه كما هو ولا يستبدل تعديلات الموظفين. ويمكن استهداف متجر آخر باستخدام `--organization-slug=other-store`.
+
 لإضافة صورة تجريبية مولدة محليًا لكل منتج دون استبدال أي صورة موجودة:
 
 ```powershell
@@ -76,4 +86,7 @@ docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen 
 
 # المنتجات ومتغيراتها التجريبية
 docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_products
+
+# أرصدة المخزون والحركات الافتتاحية التجريبية
+docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_inventory
 ```

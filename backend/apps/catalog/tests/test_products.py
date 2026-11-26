@@ -14,8 +14,18 @@ from apps.access_control.services import assign_role, create_role
 from apps.accounts.models import EmployeeProfile, User
 from apps.accounts.services.profiles import create_employee_profile
 from apps.audit.models import AuditLog
-from apps.catalog.models import Brand, Category, Product, ProductVariant
+from apps.catalog.models import (
+    Brand,
+    Category,
+    Product,
+    ProductOption,
+    ProductVariant,
+    ProductVariantOptionValue,
+)
 from apps.catalog.services import (
+    OptionSelectionInput,
+    OptionValueInput,
+    ProductOptionInput,
     VariantInput,
     create_brand,
     create_category,
@@ -64,6 +74,7 @@ def _variant(
     variant_id: UUID | None = None,
     is_default: bool = False,
     is_active: bool = True,
+    option_selections: tuple[OptionSelectionInput, ...] | None = None,
 ) -> VariantInput:
     return VariantInput(
         id=variant_id,
@@ -81,6 +92,36 @@ def _variant(
         sort_order=0,
         is_default=is_default,
         is_active=is_active,
+        option_selections=option_selections,
+    )
+
+
+def _options() -> tuple[ProductOptionInput, ...]:
+    return (
+        ProductOptionInput(
+            code="scent",
+            name_ar="الرائحة",
+            name_en="Scent",
+            is_required=True,
+            sort_order=10,
+            is_active=True,
+            values=(
+                OptionValueInput("lemon", "ليمون", "Lemon", "", 10, True),
+                OptionValueInput("apple", "تفاح", "Apple", "", 20, True),
+            ),
+        ),
+        ProductOptionInput(
+            code="color",
+            name_ar="اللون",
+            name_en="Color",
+            is_required=True,
+            sort_order=20,
+            is_active=True,
+            values=(
+                OptionValueInput("yellow", "أصفر", "Yellow", "#FACC15", 10, True),
+                OptionValueInput("green", "أخضر", "Green", "#22C55E", 20, True),
+            ),
+        ),
     )
 
 
@@ -108,6 +149,99 @@ def test_product_service_creates_variants_and_normalizes_default() -> None:
     assert not variants[1].is_default
     assert variants[0].sku == "SKU-100000000001"
     assert variants[0].offer_price == Decimal("1.75")
+
+
+@pytest.mark.django_db
+def test_product_service_creates_structured_options_and_validates_required_selections() -> None:
+    store = _store("royal-market")
+    category, brand = _catalog(store)
+
+    with pytest.raises(ValidationError):
+        create_product(
+            organization=store.organization,
+            category=category,
+            brand=brand,
+            name_ar="منتج غير مكتمل",
+            name_en="Incomplete Product",
+            slug="incomplete-product",
+            options=_options(),
+            variants=(
+                _variant(
+                    "ليمون 1 لتر",
+                    "100000000001",
+                    option_selections=(OptionSelectionInput("scent", "lemon"),),
+                ),
+            ),
+        )
+    assert not Product.objects.filter(slug="incomplete-product").exists()
+
+    product = create_product(
+        organization=store.organization,
+        category=category,
+        brand=brand,
+        name_ar="سائل جلي نورا",
+        name_en="Noura Dishwashing Liquid",
+        slug="noura-dishwashing-liquid",
+        options=_options(),
+        variants=(
+            _variant(
+                "ليمون أصفر 1 لتر",
+                "100000000001",
+                option_selections=(
+                    OptionSelectionInput("scent", "lemon"),
+                    OptionSelectionInput("color", "yellow"),
+                ),
+            ),
+        ),
+    )
+
+    assert ProductOption.objects.filter(product=product).count() == 2
+    link_codes = set(
+        ProductVariantOptionValue.objects.filter(variant__product=product).values_list(
+            "option__code",
+            "value__code",
+        )
+    )
+    assert link_codes == {("scent", "lemon"), ("color", "yellow")}
+
+    color = product.options.prefetch_related("values").get(code="color")
+    yellow = color.values.get(code="yellow")
+    with pytest.raises(ValidationError):
+        update_product(
+            product,
+            category=category,
+            brand=brand,
+            name_ar=product.name_ar,
+            name_en=product.name_en,
+            slug=product.slug,
+            description_ar=product.description_ar,
+            description_en=product.description_en,
+            sort_order=product.sort_order,
+            options=(
+                ProductOptionInput(
+                    id=color.id,
+                    code=color.code,
+                    name_ar=color.name_ar,
+                    name_en=color.name_en,
+                    is_required=color.is_required,
+                    sort_order=color.sort_order,
+                    is_active=True,
+                    values=(
+                        OptionValueInput(
+                            id=yellow.id,
+                            code=yellow.code,
+                            name_ar=yellow.name_ar,
+                            name_en=yellow.name_en,
+                            color_hex=yellow.color_hex,
+                            sort_order=yellow.sort_order,
+                            is_active=False,
+                        ),
+                    ),
+                ),
+            ),
+        )
+    yellow.refresh_from_db()
+    assert yellow.is_active
 
 
 @pytest.mark.django_db
@@ -291,6 +425,33 @@ def test_product_api_crud_search_status_and_audit() -> None:
         "name_ar": "سائل جلي نورا",
         "name_en": "Noura Dishwashing Liquid",
         "slug": "noura-dishwashing-liquid",
+        "options": [
+            {
+                "code": "scent",
+                "name_ar": "الرائحة",
+                "name_en": "Scent",
+                "values": [
+                    {
+                        "code": "lemon",
+                        "name_ar": "ليمون",
+                        "name_en": "Lemon",
+                    }
+                ],
+            },
+            {
+                "code": "color",
+                "name_ar": "اللون",
+                "name_en": "Color",
+                "values": [
+                    {
+                        "code": "yellow",
+                        "name_ar": "أصفر",
+                        "name_en": "Yellow",
+                        "color_hex": "#FACC15",
+                    }
+                ],
+            },
+        ],
         "variants": [
             {
                 "name_ar": "ليمون 1 لتر",
@@ -305,6 +466,10 @@ def test_product_api_crud_search_status_and_audit() -> None:
                 "offer_price": "1.75",
                 "purchase_cost_usd": "1.1000",
                 "is_default": True,
+                "option_selections": [
+                    {"option_code": "scent", "value_code": "lemon"},
+                    {"option_code": "color", "value_code": "yellow"},
+                ],
             }
         ],
     }
@@ -315,6 +480,31 @@ def test_product_api_crud_search_status_and_audit() -> None:
     product_id = UUID(body["id"])
     assert body["category"]["id"] == str(category.id)
     assert body["variants"][0]["sale_price"] == "2.00"
+    assert body["options"][0]["code"] == "scent"
+    assert body["variants"][0]["option_selections"] == [
+        {
+            "option_id": body["options"][0]["id"],
+            "option_code": "scent",
+            "option_name_ar": "الرائحة",
+            "option_name_en": "Scent",
+            "value_id": body["options"][0]["values"][0]["id"],
+            "value_code": "lemon",
+            "value_name_ar": "ليمون",
+            "value_name_en": "Lemon",
+            "color_hex": "",
+        },
+        {
+            "option_id": body["options"][1]["id"],
+            "option_code": "color",
+            "option_name_ar": "اللون",
+            "option_name_en": "Color",
+            "value_id": body["options"][1]["values"][0]["id"],
+            "value_code": "yellow",
+            "value_name_ar": "أصفر",
+            "value_name_en": "Yellow",
+            "color_hex": "#FACC15",
+        },
+    ]
 
     search_response = client.get(list_url, {"search": "100000000001"})
     assert search_response.status_code == 200

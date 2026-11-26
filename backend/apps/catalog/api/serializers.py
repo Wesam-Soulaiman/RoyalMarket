@@ -3,7 +3,15 @@ from typing import Any
 
 from rest_framework import serializers
 
-from apps.catalog.models import Brand, Category, Product, ProductVariant
+from apps.catalog.models import (
+    Brand,
+    Category,
+    Product,
+    ProductOption,
+    ProductOptionValue,
+    ProductVariant,
+    ProductVariantOptionValue,
+)
 
 
 class CategorySerializer(serializers.ModelSerializer[Category]):
@@ -112,7 +120,71 @@ class BrandSummarySerializer(serializers.ModelSerializer[Brand]):
         read_only_fields = fields
 
 
+class ProductOptionValueSerializer(serializers.ModelSerializer[ProductOptionValue]):
+    class Meta:
+        model = ProductOptionValue
+        fields = (
+            "id",
+            "code",
+            "name_ar",
+            "name_en",
+            "color_hex",
+            "sort_order",
+            "is_active",
+        )
+        read_only_fields = fields
+
+
+class ProductOptionSerializer(serializers.ModelSerializer[ProductOption]):
+    values = ProductOptionValueSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = ProductOption
+        fields = (
+            "id",
+            "code",
+            "name_ar",
+            "name_en",
+            "is_required",
+            "sort_order",
+            "is_active",
+            "values",
+        )
+        read_only_fields = fields
+
+
+class VariantOptionSelectionSerializer(serializers.ModelSerializer[ProductVariantOptionValue]):
+    option_code = serializers.CharField(source="option.code", read_only=True)
+    option_name_ar = serializers.CharField(source="option.name_ar", read_only=True)
+    option_name_en = serializers.CharField(source="option.name_en", read_only=True)
+    value_code = serializers.CharField(source="value.code", read_only=True)
+    value_name_ar = serializers.CharField(source="value.name_ar", read_only=True)
+    value_name_en = serializers.CharField(source="value.name_en", read_only=True)
+    color_hex = serializers.CharField(source="value.color_hex", read_only=True)
+
+    class Meta:
+        model = ProductVariantOptionValue
+        fields = (
+            "option_id",
+            "option_code",
+            "option_name_ar",
+            "option_name_en",
+            "value_id",
+            "value_code",
+            "value_name_ar",
+            "value_name_en",
+            "color_hex",
+        )
+        read_only_fields = fields
+
+
 class ProductVariantSerializer(serializers.ModelSerializer[ProductVariant]):
+    option_selections = VariantOptionSelectionSerializer(
+        source="option_value_links",
+        many=True,
+        read_only=True,
+    )
+
     class Meta:
         model = ProductVariant
         fields = (
@@ -131,6 +203,7 @@ class ProductVariantSerializer(serializers.ModelSerializer[ProductVariant]):
             "sort_order",
             "is_default",
             "is_active",
+            "option_selections",
             "created_at",
             "updated_at",
         )
@@ -141,6 +214,7 @@ class ProductSerializer(serializers.ModelSerializer[Product]):
     category = CategorySummarySerializer(read_only=True)
     brand = BrandSummarySerializer(read_only=True)
     variants = ProductVariantSerializer(many=True, read_only=True)
+    options = ProductOptionSerializer(many=True, read_only=True)
 
     class Meta:
         model = Product
@@ -155,11 +229,43 @@ class ProductSerializer(serializers.ModelSerializer[Product]):
             "description_en",
             "sort_order",
             "is_active",
+            "options",
             "variants",
             "created_at",
             "updated_at",
         )
         read_only_fields = fields
+
+
+class OptionSelectionWriteSerializer(serializers.Serializer[Any]):
+    option_code = serializers.SlugField(max_length=80)
+    value_code = serializers.SlugField(max_length=80)
+
+
+class ProductOptionValueWriteSerializer(serializers.Serializer[Any]):
+    id = serializers.UUIDField(required=False)
+    code = serializers.SlugField(max_length=80)
+    name_ar = serializers.CharField(max_length=120)
+    name_en = serializers.CharField(max_length=120)
+    color_hex = serializers.RegexField(
+        regex=r"^#[0-9A-Fa-f]{6}$",
+        required=False,
+        allow_blank=True,
+        max_length=7,
+    )
+    sort_order = serializers.IntegerField(required=False, min_value=0, default=0)
+    is_active = serializers.BooleanField(required=False, default=True)
+
+
+class ProductOptionWriteSerializer(serializers.Serializer[Any]):
+    id = serializers.UUIDField(required=False)
+    code = serializers.SlugField(max_length=80)
+    name_ar = serializers.CharField(max_length=120)
+    name_en = serializers.CharField(max_length=120)
+    is_required = serializers.BooleanField(required=False, default=True)
+    sort_order = serializers.IntegerField(required=False, min_value=0, default=0)
+    is_active = serializers.BooleanField(required=False, default=True)
+    values = ProductOptionValueWriteSerializer(many=True, allow_empty=False)
 
 
 class ProductVariantWriteSerializer(serializers.Serializer[Any]):
@@ -196,6 +302,7 @@ class ProductVariantWriteSerializer(serializers.Serializer[Any]):
     sort_order = serializers.IntegerField(required=False, min_value=0, default=0)
     is_default = serializers.BooleanField(required=False, default=False)
     is_active = serializers.BooleanField(required=False, default=True)
+    option_selections = OptionSelectionWriteSerializer(many=True, required=False)
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         offer_price = attrs.get("offer_price")
@@ -216,6 +323,7 @@ class ProductWriteSerializer(serializers.Serializer[Any]):
     description_ar = serializers.CharField(required=False, allow_blank=True)
     description_en = serializers.CharField(required=False, allow_blank=True)
     sort_order = serializers.IntegerField(required=False, min_value=0, default=0)
+    options = ProductOptionWriteSerializer(many=True, required=False)
     variants = ProductVariantWriteSerializer(many=True, allow_empty=False)
 
 
@@ -228,4 +336,5 @@ class ProductUpdateSerializer(serializers.Serializer[Any]):
     description_ar = serializers.CharField(required=False, allow_blank=True)
     description_en = serializers.CharField(required=False, allow_blank=True)
     sort_order = serializers.IntegerField(required=False, min_value=0)
+    options = ProductOptionWriteSerializer(many=True, required=False)
     variants = ProductVariantWriteSerializer(many=True, required=False, allow_empty=False)

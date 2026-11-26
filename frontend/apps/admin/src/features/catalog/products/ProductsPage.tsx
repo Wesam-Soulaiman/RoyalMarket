@@ -6,6 +6,7 @@ import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import {
   Alert,
+  Avatar,
   Box,
   Button,
   Card,
@@ -403,6 +404,27 @@ export default function ProductsPage() {
                               {!product.is_active ? (
                                 <Chip size="small" label={t('hidden')} />
                               ) : null}
+                              {defaultVariant?.option_selections.map((selection) => (
+                                <Chip
+                                  key={selection.option_id}
+                                  size="small"
+                                  variant="outlined"
+                                  avatar={
+                                    selection.color_hex ? (
+                                      <Avatar
+                                        sx={{
+                                          bgcolor: `${selection.color_hex} !important`,
+                                          width: 16,
+                                          height: 16,
+                                        }}
+                                      />
+                                    ) : undefined
+                                  }
+                                  label={
+                                    isArabic ? selection.value_name_ar : selection.value_name_en
+                                  }
+                                />
+                              ))}
                             </Stack>
                             <Box sx={{ flex: 1 }} />
                             {defaultVariant ? (

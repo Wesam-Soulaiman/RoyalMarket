@@ -28,6 +28,7 @@ import {
   normalizeApiError,
   type Product,
   type ProductCurrency,
+  type ProductOptionWritePayload,
   type ProductSaleType,
   type ProductUnit,
   type ProductVariantWritePayload,
@@ -35,7 +36,15 @@ import {
 } from '@royalmarket/api-client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState, type ChangeEvent } from 'react';
-import { Controller, useFieldArray, useForm, useWatch } from 'react-hook-form';
+import {
+  Controller,
+  useFieldArray,
+  useForm,
+  useWatch,
+  type Control,
+  type FieldErrors,
+  type UseFormRegister,
+} from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'react-toastify';
 import { z } from 'zod';
@@ -58,6 +67,25 @@ const unitValues = ['piece', 'box', 'kilogram', 'gram', 'liter'] as const;
 const saleTypeValues = ['unit', 'weight'] as const;
 const currencyValues = ['USD', 'SYP'] as const;
 
+const emptyOptionValue = (): ProductFormValues['options'][number]['values'][number] => ({
+  code: '',
+  nameAr: '',
+  nameEn: '',
+  colorHex: '',
+  sortOrder: 0,
+  isActive: true,
+});
+
+const emptyOption = (): ProductFormValues['options'][number] => ({
+  code: '',
+  nameAr: '',
+  nameEn: '',
+  isRequired: true,
+  sortOrder: 0,
+  isActive: true,
+  values: [emptyOptionValue()],
+});
+
 const emptyVariant = (isDefault = false): ProductFormValues['variants'][number] => ({
   nameAr: '',
   nameEn: '',
@@ -73,6 +101,7 @@ const emptyVariant = (isDefault = false): ProductFormValues['variants'][number] 
   sortOrder: 0,
   isDefault,
   isActive: true,
+  optionSelections: {},
 });
 
 const decimalPattern = /^\d+(?:\.\d+)?$/;
@@ -94,6 +123,36 @@ function nonNegativeDecimal(message: string) {
 }
 
 function buildSchema(t: (key: string) => string) {
+  const optionValueSchema = z.object({
+    id: z.string().optional(),
+    code: z
+      .string()
+      .trim()
+      .min(1, t('fieldRequired'))
+      .regex(/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/, t('invalidCode')),
+    nameAr: z.string().trim().min(1, t('fieldRequired')),
+    nameEn: z.string().trim().min(1, t('fieldRequired')),
+    colorHex: z
+      .string()
+      .trim()
+      .refine((value) => value === '' || /^#[0-9A-Fa-f]{6}$/.test(value), t('invalidColorHex')),
+    sortOrder: z.number().int().min(0, t('invalidSortOrder')),
+    isActive: z.boolean(),
+  });
+  const optionSchema = z.object({
+    id: z.string().optional(),
+    code: z
+      .string()
+      .trim()
+      .min(1, t('fieldRequired'))
+      .regex(/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/, t('invalidCode')),
+    nameAr: z.string().trim().min(1, t('fieldRequired')),
+    nameEn: z.string().trim().min(1, t('fieldRequired')),
+    isRequired: z.boolean(),
+    sortOrder: z.number().int().min(0, t('invalidSortOrder')),
+    isActive: z.boolean(),
+    values: z.array(optionValueSchema).min(1, t('optionValueRequired')),
+  });
   const variantSchema = z.object({
     id: z.string().optional(),
     nameAr: z.string().trim().min(1, t('fieldRequired')),
@@ -116,6 +175,7 @@ function buildSchema(t: (key: string) => string) {
     sortOrder: z.number().int().min(0, t('invalidSortOrder')),
     isDefault: z.boolean(),
     isActive: z.boolean(),
+    optionSelections: z.record(z.string(), z.string()),
   });
 
   return z
@@ -132,6 +192,7 @@ function buildSchema(t: (key: string) => string) {
       descriptionAr: z.string(),
       descriptionEn: z.string(),
       sortOrder: z.number().int().min(0, t('invalidSortOrder')),
+      options: z.array(optionSchema),
       variants: z.array(variantSchema).min(1, t('variantRequired')),
     })
     .superRefine((values, context) => {
@@ -149,12 +210,51 @@ function buildSchema(t: (key: string) => string) {
       } else if (!defaultVariants[0]?.isActive) {
         context.addIssue({ code: 'custom', path: ['variants'], message: t('defaultMustBeActive') });
       }
+      const optionCodes = values.options.map((option) => option.code);
+      if (new Set(optionCodes).size !== optionCodes.length) {
+        context.addIssue({ code: 'custom', path: ['options'], message: t('duplicateOptionCode') });
+      }
+      values.options.forEach((option, optionIndex) => {
+        const valueCodes = option.values.map((value) => value.code);
+        if (new Set(valueCodes).size !== valueCodes.length) {
+          context.addIssue({
+            code: 'custom',
+            path: ['options', optionIndex, 'values'],
+            message: t('duplicateValueCode'),
+          });
+        }
+        if (
+          option.isActive &&
+          option.isRequired &&
+          !option.values.some((value) => value.isActive)
+        ) {
+          context.addIssue({
+            code: 'custom',
+            path: ['options', optionIndex, 'values'],
+            message: t('activeOptionValueRequired'),
+          });
+        }
+      });
       values.variants.forEach((variant, index) => {
         if (variant.offerPrice && Number(variant.offerPrice) > Number(variant.salePrice)) {
           context.addIssue({
             code: 'custom',
             path: ['variants', index, 'offerPrice'],
             message: t('offerExceedsPrice'),
+          });
+        }
+        if (variant.isActive) {
+          values.options.forEach((option) => {
+            if (!option.isActive || !option.isRequired) return;
+            const selectedCode = variant.optionSelections[option.code];
+            const selectedValue = option.values.find((value) => value.code === selectedCode);
+            if (!selectedValue?.isActive) {
+              context.addIssue({
+                code: 'custom',
+                path: ['variants', index, 'optionSelections', option.code],
+                message: t('requiredOptionSelection'),
+              });
+            }
           });
         }
       });
@@ -170,6 +270,24 @@ type ProductFormValues = {
   descriptionAr: string;
   descriptionEn: string;
   sortOrder: number;
+  options: Array<{
+    id?: string | undefined;
+    code: string;
+    nameAr: string;
+    nameEn: string;
+    isRequired: boolean;
+    sortOrder: number;
+    isActive: boolean;
+    values: Array<{
+      id?: string | undefined;
+      code: string;
+      nameAr: string;
+      nameEn: string;
+      colorHex: string;
+      sortOrder: number;
+      isActive: boolean;
+    }>;
+  }>;
   variants: Array<{
     id?: string | undefined;
     nameAr: string;
@@ -186,6 +304,7 @@ type ProductFormValues = {
     sortOrder: number;
     isDefault: boolean;
     isActive: boolean;
+    optionSelections: Record<string, string>;
   }>;
 };
 
@@ -199,6 +318,25 @@ function initialValues(product?: Product): ProductFormValues {
     descriptionAr: product?.description_ar ?? '',
     descriptionEn: product?.description_en ?? '',
     sortOrder: product?.sort_order ?? 0,
+    options:
+      product?.options.map((option) => ({
+        id: option.id,
+        code: option.code,
+        nameAr: option.name_ar,
+        nameEn: option.name_en,
+        isRequired: option.is_required,
+        sortOrder: option.sort_order,
+        isActive: option.is_active,
+        values: option.values.map((value) => ({
+          id: value.id,
+          code: value.code,
+          nameAr: value.name_ar,
+          nameEn: value.name_en,
+          colorHex: value.color_hex,
+          sortOrder: value.sort_order,
+          isActive: value.is_active,
+        })),
+      })) ?? [],
     variants: product?.variants.map((variant) => ({
       id: variant.id,
       nameAr: variant.name_ar,
@@ -215,6 +353,9 @@ function initialValues(product?: Product): ProductFormValues {
       sortOrder: variant.sort_order,
       isDefault: variant.is_default,
       isActive: variant.is_active,
+      optionSelections: Object.fromEntries(
+        variant.option_selections.map((selection) => [selection.option_code, selection.value_code]),
+      ),
     })) ?? [emptyVariant(true)],
   };
 }
@@ -241,7 +382,13 @@ export default function ProductFormDialog({
     defaultValues: initialValues(product),
   });
   const { fields, append, remove } = useFieldArray({ control, name: 'variants' });
+  const {
+    fields: optionFields,
+    append: appendOption,
+    remove: removeOption,
+  } = useFieldArray({ control, name: 'options' });
   const variants = useWatch({ control, name: 'variants' });
+  const options = useWatch({ control, name: 'options' });
 
   const categoryQuery = useQuery({
     queryKey: [...categoryTreeQueryKey(organizationId), { includeInactive: Boolean(product) }],
@@ -262,6 +409,24 @@ export default function ProductFormDialog({
 
   const mutation = useMutation({
     mutationFn: (values: ProductFormValues) => {
+      const optionPayload: ProductOptionWritePayload[] = values.options.map((option) => ({
+        ...(option.id ? { id: option.id } : {}),
+        code: option.code.trim(),
+        name_ar: option.nameAr.trim(),
+        name_en: option.nameEn.trim(),
+        is_required: option.isRequired,
+        sort_order: option.sortOrder,
+        is_active: option.isActive,
+        values: option.values.map((value) => ({
+          ...(value.id ? { id: value.id } : {}),
+          code: value.code.trim(),
+          name_ar: value.nameAr.trim(),
+          name_en: value.nameEn.trim(),
+          color_hex: value.colorHex.trim().toUpperCase(),
+          sort_order: value.sortOrder,
+          is_active: value.isActive,
+        })),
+      }));
       const variantPayload: ProductVariantWritePayload[] = values.variants.map((variant) => ({
         ...(variant.id ? { id: variant.id } : {}),
         name_ar: variant.nameAr.trim(),
@@ -278,6 +443,11 @@ export default function ProductFormDialog({
         sort_order: variant.sortOrder,
         is_default: variant.isDefault,
         is_active: variant.isActive,
+        option_selections: values.options.flatMap((option) => {
+          const selectedValue = variant.optionSelections[option.code];
+          if (!option.isActive || !selectedValue) return [];
+          return [{ option_code: option.code, value_code: selectedValue }];
+        }),
       }));
       const payload: ProductWritePayload = {
         category_id: values.categoryId,
@@ -288,6 +458,7 @@ export default function ProductFormDialog({
         description_ar: values.descriptionAr.trim(),
         description_en: values.descriptionEn.trim(),
         sort_order: values.sortOrder,
+        options: optionPayload,
         variants: variantPayload,
       };
       return product
@@ -474,6 +645,46 @@ export default function ProductFormDialog({
                 sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between' }}
               >
                 <Box>
+                  <Typography variant="h6">{t('optionsTitle')}</Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    {t('optionsDescription')}
+                  </Typography>
+                </Box>
+                <Button
+                  startIcon={<AddRoundedIcon />}
+                  variant="outlined"
+                  onClick={() => appendOption(emptyOption())}
+                >
+                  {t('addOption')}
+                </Button>
+              </Stack>
+              {typeof errors.options?.message === 'string' ? (
+                <Alert severity="error">{errors.options.message}</Alert>
+              ) : null}
+              {optionFields.length === 0 ? (
+                <Alert severity="info">{t('optionsEmptyHint')}</Alert>
+              ) : null}
+              {optionFields.map((field, optionIndex) => (
+                <ProductOptionEditor
+                  key={field.id}
+                  control={control}
+                  register={register}
+                  errors={errors}
+                  optionIndex={optionIndex}
+                  option={options[optionIndex] ?? emptyOption()}
+                  onRemove={() => removeOption(optionIndex)}
+                />
+              ))}
+            </Stack>
+
+            <Divider />
+            <Stack spacing={2}>
+              <Stack
+                direction={{ xs: 'column', sm: 'row' }}
+                spacing={1}
+                sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between' }}
+              >
+                <Box>
                   <Typography variant="h6">{t('variantsTitle')}</Typography>
                   <Typography variant="body2" color="text.secondary">
                     {t('variantsDescription')}
@@ -546,6 +757,67 @@ export default function ProductFormDialog({
                             {...register(`variants.${index}.barcode`)}
                           />
                         </Grid>
+                        {options
+                          .filter((option) => option.isActive && option.code)
+                          .map((option) => {
+                            const selectedCode =
+                              variants[index]?.optionSelections[option.code] ?? '';
+                            const availableValues = option.values.filter(
+                              (value) => value.isActive || value.code === selectedCode,
+                            );
+                            return (
+                              <Grid key={option.id ?? option.code} size={{ xs: 12, md: 6 }}>
+                                <Controller
+                                  name={`variants.${index}.optionSelections.${option.code}`}
+                                  control={control}
+                                  render={({ field: input }) => (
+                                    <TextField
+                                      {...input}
+                                      value={input.value ?? ''}
+                                      select
+                                      label={`${isArabic ? option.nameAr : option.nameEn}${
+                                        option.isRequired ? ' *' : ''
+                                      }`}
+                                      error={Boolean(
+                                        variantErrors?.optionSelections?.[option.code],
+                                      )}
+                                      helperText={
+                                        variantErrors?.optionSelections?.[option.code]?.message
+                                      }
+                                    >
+                                      {!option.isRequired ? (
+                                        <MenuItem value="">{t('noOptionSelection')}</MenuItem>
+                                      ) : null}
+                                      {availableValues.map((value) => (
+                                        <MenuItem key={value.id ?? value.code} value={value.code}>
+                                          <Stack
+                                            direction="row"
+                                            spacing={1}
+                                            sx={{ alignItems: 'center' }}
+                                          >
+                                            {value.colorHex ? (
+                                              <Box
+                                                aria-hidden
+                                                sx={{
+                                                  width: 16,
+                                                  height: 16,
+                                                  borderRadius: '50%',
+                                                  bgcolor: value.colorHex,
+                                                  border: '1px solid',
+                                                  borderColor: 'divider',
+                                                }}
+                                              />
+                                            ) : null}
+                                            <span>{isArabic ? value.nameAr : value.nameEn}</span>
+                                          </Stack>
+                                        </MenuItem>
+                                      ))}
+                                    </TextField>
+                                  )}
+                                />
+                              </Grid>
+                            );
+                          })}
                         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                           <Controller
                             name={`variants.${index}.unit`}
@@ -683,5 +955,233 @@ export default function ProductFormDialog({
         </DialogActions>
       </form>
     </Dialog>
+  );
+}
+
+interface ProductOptionEditorProps {
+  control: Control<ProductFormValues>;
+  register: UseFormRegister<ProductFormValues>;
+  errors: FieldErrors<ProductFormValues>;
+  optionIndex: number;
+  option: ProductFormValues['options'][number];
+  onRemove: () => void;
+}
+
+function ProductOptionEditor({
+  control,
+  register,
+  errors,
+  optionIndex,
+  option,
+  onRemove,
+}: ProductOptionEditorProps) {
+  const { t } = useTranslation('products');
+  const optionErrors = errors.options?.[optionIndex];
+  const { fields, append, remove } = useFieldArray({
+    control,
+    name: `options.${optionIndex}.values`,
+  });
+
+  return (
+    <Paper variant="outlined" sx={{ p: { xs: 1.5, md: 2 } }}>
+      <Stack spacing={2}>
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+          <Chip label={t('optionNumber', { number: optionIndex + 1 })} color="secondary" />
+          {!option.isActive ? <Chip label={t('hidden')} size="small" /> : null}
+          <Box sx={{ flex: 1 }} />
+          <Tooltip title={option.id ? t('hideExistingOptionHint') : t('removeOption')}>
+            <span>
+              <IconButton color="error" disabled={Boolean(option.id)} onClick={onRemove}>
+                <DeleteOutlineRoundedIcon />
+              </IconButton>
+            </span>
+          </Tooltip>
+        </Stack>
+
+        <Grid container spacing={1.75}>
+          <Grid size={{ xs: 12, md: 4 }}>
+            <TextField
+              label={t('optionNameAr')}
+              dir="rtl"
+              error={Boolean(optionErrors?.nameAr)}
+              helperText={optionErrors?.nameAr?.message}
+              {...register(`options.${optionIndex}.nameAr`)}
+            />
+          </Grid>
+          <Grid size={{ xs: 12, md: 4 }}>
+            <TextField
+              label={t('optionNameEn')}
+              dir="ltr"
+              error={Boolean(optionErrors?.nameEn)}
+              helperText={optionErrors?.nameEn?.message}
+              {...register(`options.${optionIndex}.nameEn`)}
+            />
+          </Grid>
+          <Grid size={{ xs: 12, md: 4 }}>
+            <TextField
+              label={t('optionCode')}
+              dir="ltr"
+              slotProps={{ htmlInput: { readOnly: Boolean(option.id) } }}
+              error={Boolean(optionErrors?.code)}
+              helperText={optionErrors?.code?.message ?? t('optionCodeHint')}
+              {...register(`options.${optionIndex}.code`)}
+            />
+          </Grid>
+          <Grid size={{ xs: 12, md: 4 }}>
+            <TextField
+              type="number"
+              label={t('optionSortOrder')}
+              slotProps={{ htmlInput: { min: 0 } }}
+              error={Boolean(optionErrors?.sortOrder)}
+              helperText={optionErrors?.sortOrder?.message}
+              {...register(`options.${optionIndex}.sortOrder`, { valueAsNumber: true })}
+            />
+          </Grid>
+          <Grid size={{ xs: 12, md: 8 }}>
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+              <Controller
+                name={`options.${optionIndex}.isRequired`}
+                control={control}
+                render={({ field }) => (
+                  <FormControlLabel
+                    control={
+                      <Switch
+                        checked={field.value}
+                        onChange={(_event, checked) => field.onChange(checked)}
+                      />
+                    }
+                    label={t('optionRequired')}
+                  />
+                )}
+              />
+              <Controller
+                name={`options.${optionIndex}.isActive`}
+                control={control}
+                render={({ field }) => (
+                  <FormControlLabel
+                    control={
+                      <Switch
+                        checked={field.value}
+                        onChange={(_event, checked) => field.onChange(checked)}
+                      />
+                    }
+                    label={t('optionActive')}
+                  />
+                )}
+              />
+            </Stack>
+          </Grid>
+        </Grid>
+
+        <Divider />
+        <Stack
+          direction={{ xs: 'column', sm: 'row' }}
+          spacing={1}
+          sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between' }}
+        >
+          <Typography variant="subtitle1">{t('optionValuesTitle')}</Typography>
+          <Button
+            size="small"
+            startIcon={<AddRoundedIcon />}
+            onClick={() => append(emptyOptionValue())}
+          >
+            {t('addOptionValue')}
+          </Button>
+        </Stack>
+        {typeof optionErrors?.values?.message === 'string' ? (
+          <Alert severity="error">{optionErrors.values.message}</Alert>
+        ) : null}
+
+        <Stack spacing={1.25}>
+          {fields.map((field, valueIndex) => {
+            const value = option.values[valueIndex] ?? emptyOptionValue();
+            const valueErrors = optionErrors?.values?.[valueIndex];
+            return (
+              <Paper key={field.id} variant="outlined" sx={{ p: 1.5, bgcolor: 'action.hover' }}>
+                <Grid container spacing={1.25} sx={{ alignItems: 'center' }}>
+                  <Grid size={{ xs: 12, md: 3 }}>
+                    <TextField
+                      label={t('optionValueNameAr')}
+                      dir="rtl"
+                      error={Boolean(valueErrors?.nameAr)}
+                      helperText={valueErrors?.nameAr?.message}
+                      {...register(`options.${optionIndex}.values.${valueIndex}.nameAr`)}
+                    />
+                  </Grid>
+                  <Grid size={{ xs: 12, md: 3 }}>
+                    <TextField
+                      label={t('optionValueNameEn')}
+                      dir="ltr"
+                      error={Boolean(valueErrors?.nameEn)}
+                      helperText={valueErrors?.nameEn?.message}
+                      {...register(`options.${optionIndex}.values.${valueIndex}.nameEn`)}
+                    />
+                  </Grid>
+                  <Grid size={{ xs: 12, sm: 6, md: 2 }}>
+                    <TextField
+                      label={t('optionValueCode')}
+                      dir="ltr"
+                      slotProps={{ htmlInput: { readOnly: Boolean(value.id) } }}
+                      error={Boolean(valueErrors?.code)}
+                      helperText={valueErrors?.code?.message}
+                      {...register(`options.${optionIndex}.values.${valueIndex}.code`)}
+                    />
+                  </Grid>
+                  <Grid size={{ xs: 12, sm: 6, md: 2 }}>
+                    <TextField
+                      label={t('colorHex')}
+                      dir="ltr"
+                      placeholder="#FACC15"
+                      error={Boolean(valueErrors?.colorHex)}
+                      helperText={valueErrors?.colorHex?.message ?? t('optional')}
+                      {...register(`options.${optionIndex}.values.${valueIndex}.colorHex`)}
+                    />
+                  </Grid>
+                  <Grid size={{ xs: 8, md: 1 }}>
+                    <Controller
+                      name={`options.${optionIndex}.values.${valueIndex}.isActive`}
+                      control={control}
+                      render={({ field: input }) => (
+                        <Tooltip title={t('optionValueActive')}>
+                          <Switch
+                            checked={input.value}
+                            onChange={(_event, checked) => input.onChange(checked)}
+                          />
+                        </Tooltip>
+                      )}
+                    />
+                  </Grid>
+                  <Grid size={{ xs: 4, md: 1 }} sx={{ textAlign: 'end' }}>
+                    <Tooltip title={value.id ? t('hideExistingValueHint') : t('removeOptionValue')}>
+                      <span>
+                        <IconButton
+                          color="error"
+                          disabled={fields.length === 1 || Boolean(value.id)}
+                          onClick={() => remove(valueIndex)}
+                        >
+                          <DeleteOutlineRoundedIcon fontSize="small" />
+                        </IconButton>
+                      </span>
+                    </Tooltip>
+                  </Grid>
+                  <Grid size={{ xs: 12, md: 3 }}>
+                    <TextField
+                      type="number"
+                      label={t('optionValueSortOrder')}
+                      slotProps={{ htmlInput: { min: 0 } }}
+                      error={Boolean(valueErrors?.sortOrder)}
+                      helperText={valueErrors?.sortOrder?.message}
+                      {...register(`options.${optionIndex}.values.${valueIndex}.sortOrder`, {
+                        valueAsNumber: true,
+                      })}
+                    />
+                  </Grid>
+                </Grid>
+              </Paper>
+            );
+          })}
+        </Stack>
+      </Stack>
+    </Paper>
   );
 }

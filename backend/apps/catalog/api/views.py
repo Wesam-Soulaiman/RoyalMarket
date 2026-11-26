@@ -3,7 +3,7 @@ from typing import Any, cast
 from uuid import UUID
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import Q, QuerySet
+from django.db.models import Prefetch, Q, QuerySet
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
@@ -29,8 +29,11 @@ from apps.catalog.api.serializers import (
     ProductUpdateSerializer,
     ProductWriteSerializer,
 )
-from apps.catalog.models import Brand, Category, Product
+from apps.catalog.models import Brand, Category, Product, ProductVariantOptionValue
 from apps.catalog.services import (
+    OptionSelectionInput,
+    OptionValueInput,
+    ProductOptionInput,
     VariantInput,
     create_brand,
     create_category,
@@ -76,8 +79,46 @@ def _variant_inputs(raw_variants: list[dict[str, Any]]) -> list[VariantInput]:
             sort_order=cast(int, item.get("sort_order", 0)),
             is_default=cast(bool, item.get("is_default", False)),
             is_active=cast(bool, item.get("is_active", True)),
+            option_selections=(
+                tuple(
+                    OptionSelectionInput(
+                        option_code=cast(str, selection["option_code"]),
+                        value_code=cast(str, selection["value_code"]),
+                    )
+                    for selection in cast(list[dict[str, Any]], item["option_selections"])
+                )
+                if "option_selections" in item
+                else None
+            ),
         )
         for item in raw_variants
+    ]
+
+
+def _option_inputs(raw_options: list[dict[str, Any]]) -> list[ProductOptionInput]:
+    return [
+        ProductOptionInput(
+            id=cast(UUID | None, item.get("id")),
+            code=cast(str, item["code"]),
+            name_ar=cast(str, item["name_ar"]),
+            name_en=cast(str, item["name_en"]),
+            is_required=cast(bool, item.get("is_required", True)),
+            sort_order=cast(int, item.get("sort_order", 0)),
+            is_active=cast(bool, item.get("is_active", True)),
+            values=tuple(
+                OptionValueInput(
+                    id=cast(UUID | None, value.get("id")),
+                    code=cast(str, value["code"]),
+                    name_ar=cast(str, value["name_ar"]),
+                    name_en=cast(str, value["name_en"]),
+                    color_hex=cast(str, value.get("color_hex", "")),
+                    sort_order=cast(int, value.get("sort_order", 0)),
+                    is_active=cast(bool, value.get("is_active", True)),
+                )
+                for value in cast(list[dict[str, Any]], item["values"])
+            ),
+        )
+        for item in raw_options
     ]
 
 
@@ -417,7 +458,15 @@ class ProductListCreateView(OrganizationAPIView):
         products = (
             Product.objects.filter(organization=self.organization)
             .select_related("category", "brand")
-            .prefetch_related("variants")
+            .prefetch_related(
+                "options__values",
+                Prefetch(
+                    "variants__option_value_links",
+                    queryset=ProductVariantOptionValue.objects.select_related(
+                        "option", "value"
+                    ).order_by("option__sort_order", "option__name_ar", "option_id"),
+                ),
+            )
         )
         search = request.query_params.get("search", "").strip()
         if search:
@@ -492,6 +541,7 @@ class ProductListCreateView(OrganizationAPIView):
                 description_ar=cast(str, data.get("description_ar", "")),
                 description_en=cast(str, data.get("description_en", "")),
                 sort_order=cast(int, data.get("sort_order", 0)),
+                options=_option_inputs(cast(list[dict[str, Any]], data.get("options", []))),
                 variants=_variant_inputs(cast(list[dict[str, Any]], data["variants"])),
                 performed_by=self.employee_profile,
                 audit_context=audit_context_from_request(request),
@@ -506,7 +556,15 @@ class ProductDetailView(OrganizationAPIView):
 
     def _product(self, product_id: UUID) -> Product:
         return get_object_or_404(
-            Product.objects.select_related("category", "brand").prefetch_related("variants"),
+            Product.objects.select_related("category", "brand").prefetch_related(
+                "options__values",
+                Prefetch(
+                    "variants__option_value_links",
+                    queryset=ProductVariantOptionValue.objects.select_related(
+                        "option", "value"
+                    ).order_by("option__sort_order", "option__name_ar", "option_id"),
+                ),
+            ),
             id=product_id,
             organization=self.organization,
         )
@@ -562,6 +620,12 @@ class ProductDetailView(OrganizationAPIView):
             if raw_variants is not None
             else None
         )
+        raw_options = data.get("options")
+        options = (
+            _option_inputs(cast(list[dict[str, Any]], raw_options))
+            if raw_options is not None
+            else None
+        )
         try:
             product = update_product(
                 product,
@@ -573,6 +637,7 @@ class ProductDetailView(OrganizationAPIView):
                 description_ar=cast(str, data.get("description_ar", product.description_ar)),
                 description_en=cast(str, data.get("description_en", product.description_en)),
                 sort_order=cast(int, data.get("sort_order", product.sort_order)),
+                options=options,
                 variants=variants,
                 performed_by=self.employee_profile,
                 audit_context=audit_context_from_request(request),
@@ -614,7 +679,15 @@ class ProductStatusView(OrganizationAPIView):
         except DjangoValidationError as exc:
             raise_api_validation_error(exc)
         product = get_object_or_404(
-            Product.objects.select_related("category", "brand").prefetch_related("variants"),
+            Product.objects.select_related("category", "brand").prefetch_related(
+                "options__values",
+                Prefetch(
+                    "variants__option_value_links",
+                    queryset=ProductVariantOptionValue.objects.select_related(
+                        "option", "value"
+                    ).order_by("option__sort_order", "option__name_ar", "option_id"),
+                ),
+            ),
             id=product.id,
             organization=self.organization,
         )

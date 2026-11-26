@@ -1,4 +1,5 @@
 from django.core.exceptions import ValidationError
+from django.core.validators import RegexValidator
 from django.db import models
 from django.db.models.functions import Lower, Trim, Upper
 
@@ -407,5 +408,224 @@ class ProductVariant(TenantModel):
                 errors["offer_price"] = "The offer price must be greater than zero."
             elif self.sale_price and self.offer_price > self.sale_price:
                 errors["offer_price"] = "The offer price cannot exceed the sale price."
+        if errors:
+            raise ValidationError(errors)
+
+
+class ProductOption(TenantModel):
+    organization = models.ForeignKey(
+        "organizations.Organization",
+        on_delete=models.PROTECT,
+        related_name="product_options",
+        db_index=False,
+    )
+    product = models.ForeignKey(
+        Product,
+        on_delete=models.PROTECT,
+        related_name="options",
+        db_index=False,
+    )
+    code = models.SlugField(max_length=80)
+    name_ar = models.CharField(max_length=120)
+    name_en = models.CharField(max_length=120)
+    is_required = models.BooleanField(default=True)
+    sort_order = models.PositiveIntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ("product_id", "sort_order", "name_ar", "id")
+        indexes = [
+            models.Index(
+                fields=("organization", "product", "is_active", "sort_order", "id"),
+                name="catalog_opt_list_idx",
+            ),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=("product", "code"),
+                name="catalog_option_product_code_uniq",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(code="") & models.Q(code=Lower(Trim("code"))),
+                name="catalog_option_code_canonical",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(name_ar="") & models.Q(name_ar=Trim("name_ar")),
+                name="catalog_option_name_ar_canonical",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(name_en="") & models.Q(name_en=Trim("name_en")),
+                name="catalog_option_name_en_canonical",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.product.name_ar} — {self.name_ar}"
+
+    def clean(self) -> None:
+        super().clean()
+        self.code = self.code.strip().lower()
+        self.name_ar = self.name_ar.strip()
+        self.name_en = self.name_en.strip()
+        if (
+            self.organization_id
+            and self.product_id
+            and self.product.organization_id != self.organization_id
+        ):
+            raise ValidationError(
+                {"product": "The option product must belong to the same organization."}
+            )
+
+
+class ProductOptionValue(TenantModel):
+    organization = models.ForeignKey(
+        "organizations.Organization",
+        on_delete=models.PROTECT,
+        related_name="product_option_values",
+        db_index=False,
+    )
+    option = models.ForeignKey(
+        ProductOption,
+        on_delete=models.PROTECT,
+        related_name="values",
+        db_index=False,
+    )
+    code = models.SlugField(max_length=80)
+    name_ar = models.CharField(max_length=120)
+    name_en = models.CharField(max_length=120)
+    color_hex = models.CharField(
+        max_length=7,
+        blank=True,
+        validators=(
+            RegexValidator(
+                regex=r"^#[0-9A-Fa-f]{6}$",
+                message="Enter a color in #RRGGBB format.",
+            ),
+        ),
+    )
+    sort_order = models.PositiveIntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ("option_id", "sort_order", "name_ar", "id")
+        indexes = [
+            models.Index(
+                fields=("organization", "option", "is_active", "sort_order", "id"),
+                name="catalog_optval_list_idx",
+            ),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=("option", "code"),
+                name="catalog_option_value_code_uniq",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(code="") & models.Q(code=Lower(Trim("code"))),
+                name="catalog_optval_code_canonical",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(name_ar="") & models.Q(name_ar=Trim("name_ar")),
+                name="catalog_optval_name_ar_canonical",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(name_en="") & models.Q(name_en=Trim("name_en")),
+                name="catalog_optval_name_en_canonical",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(color_hex="") | models.Q(color_hex=Upper(Trim("color_hex"))),
+                name="catalog_optval_color_canonical",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.option.name_ar} — {self.name_ar}"
+
+    def clean(self) -> None:
+        super().clean()
+        self.code = self.code.strip().lower()
+        self.name_ar = self.name_ar.strip()
+        self.name_en = self.name_en.strip()
+        self.color_hex = self.color_hex.strip().upper()
+        if (
+            self.organization_id
+            and self.option_id
+            and self.option.organization_id != self.organization_id
+        ):
+            raise ValidationError(
+                {"option": "The option value must belong to the same organization."}
+            )
+
+
+class ProductVariantOptionValue(TenantModel):
+    organization = models.ForeignKey(
+        "organizations.Organization",
+        on_delete=models.PROTECT,
+        related_name="variant_option_values",
+        db_index=False,
+    )
+    variant = models.ForeignKey(
+        ProductVariant,
+        on_delete=models.PROTECT,
+        related_name="option_value_links",
+        db_index=False,
+    )
+    option = models.ForeignKey(
+        ProductOption,
+        on_delete=models.PROTECT,
+        related_name="variant_value_links",
+        db_index=False,
+    )
+    value = models.ForeignKey(
+        ProductOptionValue,
+        on_delete=models.PROTECT,
+        related_name="variant_links",
+        db_index=False,
+    )
+
+    class Meta:
+        ordering = (
+            "variant_id",
+            "option__sort_order",
+            "option__name_ar",
+            "option_id",
+        )
+        indexes = [
+            models.Index(
+                fields=("organization", "variant", "option"),
+                name="catalog_varopt_variant_idx",
+            ),
+            models.Index(
+                fields=("organization", "value", "variant"),
+                name="catalog_varopt_value_idx",
+            ),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=("variant", "option"),
+                name="catalog_variant_option_uniq",
+            ),
+            models.UniqueConstraint(
+                fields=("variant", "value"),
+                name="catalog_variant_option_value_uniq",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.variant} — {self.option.name_ar}: {self.value.name_ar}"
+
+    def clean(self) -> None:
+        super().clean()
+        errors: dict[str, str] = {}
+        if self.organization_id:
+            if self.variant_id and self.variant.organization_id != self.organization_id:
+                errors["variant"] = "The variant must belong to the same organization."
+            if self.option_id and self.option.organization_id != self.organization_id:
+                errors["option"] = "The option must belong to the same organization."
+            if self.value_id and self.value.organization_id != self.organization_id:
+                errors["value"] = "The value must belong to the same organization."
+        if self.variant_id and self.option_id and self.variant.product_id != self.option.product_id:
+            errors["option"] = "The option must belong to the variant product."
+        if self.option_id and self.value_id and self.value.option_id != self.option_id:
+            errors["value"] = "The value must belong to the selected option."
         if errors:
             raise ValidationError(errors)

@@ -128,8 +128,42 @@ export interface ProductVariant {
   sort_order: number;
   is_default: boolean;
   is_active: boolean;
+  option_selections: VariantOptionSelection[];
   created_at: string;
   updated_at: string;
+}
+
+export interface ProductOptionValue {
+  id: string;
+  code: string;
+  name_ar: string;
+  name_en: string;
+  color_hex: string;
+  sort_order: number;
+  is_active: boolean;
+}
+
+export interface ProductOption {
+  id: string;
+  code: string;
+  name_ar: string;
+  name_en: string;
+  is_required: boolean;
+  sort_order: number;
+  is_active: boolean;
+  values: ProductOptionValue[];
+}
+
+export interface VariantOptionSelection {
+  option_id: string;
+  option_code: string;
+  option_name_ar: string;
+  option_name_en: string;
+  value_id: string;
+  value_code: string;
+  value_name_ar: string;
+  value_name_en: string;
+  color_hex: string;
 }
 
 export interface Product {
@@ -143,9 +177,36 @@ export interface Product {
   description_en: string;
   sort_order: number;
   is_active: boolean;
+  options: ProductOption[];
   variants: ProductVariant[];
   created_at: string;
   updated_at: string;
+}
+
+export interface ProductOptionValueWritePayload {
+  id?: string;
+  code: string;
+  name_ar: string;
+  name_en: string;
+  color_hex?: string;
+  sort_order?: number;
+  is_active?: boolean;
+}
+
+export interface ProductOptionWritePayload {
+  id?: string;
+  code: string;
+  name_ar: string;
+  name_en: string;
+  is_required?: boolean;
+  sort_order?: number;
+  is_active?: boolean;
+  values: ProductOptionValueWritePayload[];
+}
+
+export interface ProductOptionSelectionWritePayload {
+  option_code: string;
+  value_code: string;
 }
 
 export interface ProductVariantWritePayload {
@@ -164,6 +225,7 @@ export interface ProductVariantWritePayload {
   sort_order?: number;
   is_default?: boolean;
   is_active?: boolean;
+  option_selections?: ProductOptionSelectionWritePayload[];
 }
 
 export interface ProductWritePayload {
@@ -175,6 +237,7 @@ export interface ProductWritePayload {
   description_ar?: string;
   description_en?: string;
   sort_order?: number;
+  options?: ProductOptionWritePayload[];
   variants: ProductVariantWritePayload[];
 }
 

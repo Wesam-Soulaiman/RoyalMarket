@@ -16,7 +16,15 @@ from apps.catalog.cache import (
     invalidate_category_tree_cache,
     set_cached_category_tree,
 )
-from apps.catalog.models import Brand, Category, Product, ProductVariant
+from apps.catalog.models import (
+    Brand,
+    Category,
+    Product,
+    ProductOption,
+    ProductOptionValue,
+    ProductVariant,
+    ProductVariantOptionValue,
+)
 from apps.organizations.models import Organization
 
 
@@ -76,7 +84,40 @@ def _variant_values(variant: ProductVariant) -> dict[str, object]:
         "sort_order": variant.sort_order,
         "is_default": variant.is_default,
         "is_active": variant.is_active,
+        "option_selections": sorted(
+            f"{link.option.code}:{link.value.code}"
+            for link in variant.option_value_links.select_related("option", "value")
+        ),
     }
+
+
+@dataclass(frozen=True, slots=True)
+class OptionValueInput:
+    code: str
+    name_ar: str
+    name_en: str
+    color_hex: str
+    sort_order: int
+    is_active: bool
+    id: UUID | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ProductOptionInput:
+    code: str
+    name_ar: str
+    name_en: str
+    is_required: bool
+    sort_order: int
+    is_active: bool
+    values: tuple[OptionValueInput, ...]
+    id: UUID | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class OptionSelectionInput:
+    option_code: str
+    value_code: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,6 +137,7 @@ class VariantInput:
     is_default: bool
     is_active: bool
     id: UUID | None = None
+    option_selections: tuple[OptionSelectionInput, ...] | None = None
 
 
 def _validate_parent(organization: Organization, parent: Category | None) -> None:
@@ -469,6 +511,239 @@ def _validate_product_relations(
         raise ValidationError(errors)
 
 
+def _option_values(option: ProductOption) -> dict[str, object]:
+    return {
+        "product_id": str(option.product_id),
+        "code": option.code,
+        "name_ar": option.name_ar,
+        "name_en": option.name_en,
+        "is_required": option.is_required,
+        "sort_order": option.sort_order,
+        "is_active": option.is_active,
+    }
+
+
+def _option_value_values(value: ProductOptionValue) -> dict[str, object]:
+    return {
+        "option_id": str(value.option_id),
+        "code": value.code,
+        "name_ar": value.name_ar,
+        "name_en": value.name_en,
+        "color_hex": value.color_hex,
+        "sort_order": value.sort_order,
+        "is_active": value.is_active,
+    }
+
+
+def _validate_unique_input_ids(ids: list[UUID], field: str) -> None:
+    if len(ids) != len(set(ids)):
+        raise ValidationError({field: "The same identifier cannot be submitted twice."})
+
+
+def _sync_product_options(
+    *,
+    product: Product,
+    options: Iterable[ProductOptionInput],
+    performed_by: EmployeeProfile | None,
+    audit_context: AuditContext | None,
+) -> None:
+    inputs = list(options)
+    existing_options = {
+        option.id: option
+        for option in ProductOption.objects.select_for_update().filter(product=product)
+    }
+    supplied_ids = [item.id for item in inputs if item.id is not None]
+    _validate_unique_input_ids(supplied_ids, "options")
+    if any(option_id not in existing_options for option_id in supplied_ids):
+        raise ValidationError({"options": "An option does not belong to this product."})
+
+    for item in inputs:
+        option = (
+            ProductOption(organization=product.organization, product=product)
+            if item.id is None
+            else existing_options[item.id]
+        )
+        previous_option = _option_values(option) if option.id else None
+        option.code = item.code
+        option.name_ar = item.name_ar
+        option.name_en = item.name_en
+        option.is_required = item.is_required
+        option.sort_order = item.sort_order
+        option.is_active = item.is_active
+        option.full_clean()
+        option.save()
+
+        existing_values = {
+            value.id: value
+            for value in ProductOptionValue.objects.select_for_update().filter(option=option)
+        }
+        value_ids = [value.id for value in item.values if value.id is not None]
+        _validate_unique_input_ids(value_ids, "options")
+        if any(value_id not in existing_values for value_id in value_ids):
+            raise ValidationError({"options": "An option value does not belong to this option."})
+
+        for value_input in item.values:
+            value = (
+                ProductOptionValue(organization=product.organization, option=option)
+                if value_input.id is None
+                else existing_values[value_input.id]
+            )
+            previous_value = _option_value_values(value) if value.id else None
+            value.code = value_input.code
+            value.name_ar = value_input.name_ar
+            value.name_en = value_input.name_en
+            value.color_hex = value_input.color_hex
+            value.sort_order = value_input.sort_order
+            value.is_active = value_input.is_active
+            value.full_clean()
+            value.save()
+            current_value = _option_value_values(value)
+            if previous_value != current_value:
+                record_audit_event(
+                    organization=product.organization,
+                    actor=performed_by,
+                    action=(
+                        "catalog.option_value.created"
+                        if previous_value is None
+                        else "catalog.option_value.updated"
+                    ),
+                    resource_type="catalog.product_option_value",
+                    resource_id=value.id,
+                    old_values=previous_value,
+                    new_values=current_value,
+                    context=audit_context,
+                )
+
+        if (
+            option.is_active
+            and option.is_required
+            and not option.values.filter(is_active=True).exists()
+        ):
+            raise ValidationError(
+                {"options": f"Required option '{option.code}' needs at least one active value."}
+            )
+        current_option = _option_values(option)
+        if previous_option != current_option:
+            record_audit_event(
+                organization=product.organization,
+                actor=performed_by,
+                action=(
+                    "catalog.option.created"
+                    if previous_option is None
+                    else "catalog.option.updated"
+                ),
+                resource_type="catalog.product_option",
+                resource_id=option.id,
+                old_values=previous_option,
+                new_values=current_option,
+                context=audit_context,
+            )
+
+
+def _set_variant_option_selections(
+    *,
+    product: Product,
+    variant: ProductVariant,
+    selections: tuple[OptionSelectionInput, ...] | None,
+) -> None:
+    if selections is None:
+        return
+
+    normalized = [
+        (selection.option_code.strip().lower(), selection.value_code.strip().lower())
+        for selection in selections
+    ]
+    option_codes = [option_code for option_code, _value_code in normalized]
+    if len(option_codes) != len(set(option_codes)):
+        raise ValidationError(
+            {"option_selections": "A variant can select only one value for each option."}
+        )
+
+    options = {
+        option.code: option
+        for option in ProductOption.objects.filter(product=product).prefetch_related("values")
+    }
+    links: list[ProductVariantOptionValue] = []
+    for option_code, value_code in normalized:
+        option = options.get(option_code)
+        if option is None:
+            raise ValidationError({"option_selections": f"Unknown product option '{option_code}'."})
+        value = next(
+            (candidate for candidate in option.values.all() if candidate.code == value_code), None
+        )
+        if value is None:
+            raise ValidationError(
+                {"option_selections": (f"Unknown value '{value_code}' for option '{option_code}'.")}
+            )
+        if variant.is_active and (not option.is_active or not value.is_active):
+            raise ValidationError(
+                {"option_selections": "An active variant cannot use a hidden option or value."}
+            )
+        link = ProductVariantOptionValue(
+            organization=product.organization,
+            variant=variant,
+            option=option,
+            value=value,
+        )
+        links.append(link)
+
+    required_codes = {
+        option.code for option in options.values() if option.is_active and option.is_required
+    }
+    if variant.is_active and not required_codes.issubset(set(option_codes)):
+        missing = ", ".join(sorted(required_codes - set(option_codes)))
+        raise ValidationError(
+            {"option_selections": f"Select a value for required options: {missing}."}
+        )
+
+    ProductVariantOptionValue.objects.filter(variant=variant).delete()
+    for link in links:
+        link.full_clean()
+    ProductVariantOptionValue.objects.bulk_create(links)
+
+
+def _validate_active_variant_options(product: Product) -> None:
+    required_options = list(
+        ProductOption.objects.filter(product=product, is_active=True, is_required=True)
+    )
+    for variant in ProductVariant.objects.filter(product=product, is_active=True):
+        hidden_value_codes = list(
+            ProductVariantOptionValue.objects.filter(
+                variant=variant,
+                option__is_active=True,
+                value__is_active=False,
+            ).values_list("value__code", flat=True)
+        )
+        if hidden_value_codes:
+            raise ValidationError(
+                {
+                    "variants": (
+                        f"Variant '{variant.name_en}' uses hidden option values: "
+                        f"{', '.join(hidden_value_codes)}."
+                    )
+                }
+            )
+        selected_option_ids = set(
+            ProductVariantOptionValue.objects.filter(
+                variant=variant,
+                option__is_active=True,
+                value__is_active=True,
+            ).values_list("option_id", flat=True)
+        )
+        missing_codes = [
+            option.code for option in required_options if option.id not in selected_option_ids
+        ]
+        if missing_codes:
+            raise ValidationError(
+                {
+                    "variants": (
+                        f"Variant '{variant.name_en}' is missing required options: "
+                        f"{', '.join(missing_codes)}."
+                    )
+                }
+            )
+
+
 def _sync_product_variants(
     *,
     product: Product,
@@ -531,6 +806,11 @@ def _sync_product_variants(
         variant.is_default = False
         variant.full_clean()
         variant.save()
+        _set_variant_option_selections(
+            product=product,
+            variant=variant,
+            selections=item.option_selections,
+        )
         processed.append(variant)
         if item.is_default:
             requested_default_id = variant.id
@@ -580,6 +860,7 @@ def _sync_product_variants(
                 new_values=current,
                 context=audit_context,
             )
+    _validate_active_variant_options(product)
 
 
 @transaction.atomic
@@ -592,6 +873,7 @@ def create_product(
     name_en: str,
     slug: str,
     variants: Iterable[VariantInput],
+    options: Iterable[ProductOptionInput] = (),
     description_ar: str = "",
     description_en: str = "",
     sort_order: int = 0,
@@ -613,6 +895,12 @@ def create_product(
     )
     product.full_clean()
     product.save()
+    _sync_product_options(
+        product=product,
+        options=options,
+        performed_by=performed_by,
+        audit_context=audit_context,
+    )
     _sync_product_variants(
         product=product,
         variants=variants,
@@ -645,6 +933,7 @@ def update_product(
     description_en: str,
     sort_order: int,
     variants: Iterable[VariantInput] | None = None,
+    options: Iterable[ProductOptionInput] | None = None,
     performed_by: EmployeeProfile | None = None,
     audit_context: AuditContext | None = None,
 ) -> Product:
@@ -677,6 +966,13 @@ def update_product(
             "updated_at",
         )
     )
+    if options is not None:
+        _sync_product_options(
+            product=locked_product,
+            options=options,
+            performed_by=performed_by,
+            audit_context=audit_context,
+        )
     if variants is not None:
         _sync_product_variants(
             product=locked_product,
@@ -684,6 +980,8 @@ def update_product(
             performed_by=performed_by,
             audit_context=audit_context,
         )
+    elif options is not None:
+        _validate_active_variant_options(locked_product)
 
     new_values = _product_values(locked_product)
     if old_values != new_values:
@@ -725,6 +1023,7 @@ def set_product_active(
         )
         if not locked_product.variants.filter(is_active=True).exists():
             raise ValidationError({"is_active": "Activate at least one product variant first."})
+        _validate_active_variant_options(locked_product)
 
     old_is_active = locked_product.is_active
     locked_product.is_active = is_active

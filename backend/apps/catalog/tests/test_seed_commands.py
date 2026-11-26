@@ -3,7 +3,14 @@ from io import StringIO
 import pytest
 from django.core.management import call_command
 
-from apps.catalog.models import Brand, Category, Product, ProductVariant
+from apps.catalog.models import (
+    Brand,
+    Category,
+    Product,
+    ProductOption,
+    ProductVariant,
+    ProductVariantOptionValue,
+)
 from apps.catalog.seed_data import BRAND_SEEDS, PRODUCT_SEEDS, count_category_seeds
 from apps.organizations.services import create_organization_with_defaults
 
@@ -157,14 +164,38 @@ def test_seed_products_is_idempotent_and_preserves_employee_changes() -> None:
     pepsi = Product.objects.get(organization=store.organization, slug="pepsi-cola")
     pepsi.name_en = "Employee Edited Pepsi"
     pepsi.save(update_fields=("name_en", "updated_at"))
+    scent = ProductOption.objects.get(
+        organization=store.organization,
+        product__slug="noura-dishwashing-liquid",
+        code="scent",
+    )
+    scent.name_en = "Employee Edited Scent"
+    scent.save(update_fields=("name_en", "updated_at"))
     variant_count = ProductVariant.objects.filter(organization=store.organization).count()
     call_command("seed_products", stdout=second_output)
 
     assert Product.objects.filter(organization=store.organization).count() == len(PRODUCT_SEEDS)
     assert ProductVariant.objects.filter(organization=store.organization).count() == variant_count
     assert Product.objects.get(id=pepsi.id).name_en == "Employee Edited Pepsi"
+    assert ProductOption.objects.get(id=scent.id).name_en == "Employee Edited Scent"
+    assert (
+        ProductOption.objects.filter(
+            organization=store.organization,
+            product__slug="noura-dishwashing-liquid",
+        ).count()
+        == 2
+    )
+    assert (
+        ProductVariantOptionValue.objects.filter(
+            organization=store.organization,
+            variant__product__slug="noura-dishwashing-liquid",
+        ).count()
+        == 4
+    )
     assert f"{len(PRODUCT_SEEDS)} created" in first_output.getvalue()
+    assert "2 options created" in first_output.getvalue()
     assert "0 created" in second_output.getvalue()
+    assert "1 option sets already existed" in second_output.getvalue()
 
 
 @pytest.mark.django_db

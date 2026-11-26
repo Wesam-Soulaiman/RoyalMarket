@@ -1,6 +1,14 @@
 from django.contrib import admin
 
-from apps.catalog.models import Brand, Category, Product, ProductVariant
+from apps.catalog.models import (
+    Brand,
+    Category,
+    Product,
+    ProductOption,
+    ProductOptionValue,
+    ProductVariant,
+    ProductVariantOptionValue,
+)
 
 
 @admin.register(Category)
@@ -93,6 +101,57 @@ class ProductVariantAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
     list_filter = ("organization", "is_active", "unit", "sale_currency")
     search_fields = ("name_ar", "name_en", "sku", "barcode", "product__name_ar")
     readonly_fields = tuple(field.name for field in ProductVariant._meta.fields)
+
+    def has_add_permission(self, request: object) -> bool:
+        return False
+
+    def has_change_permission(self, request: object, obj: object | None = None) -> bool:
+        return False
+
+    def has_delete_permission(self, request: object, obj: object | None = None) -> bool:
+        return False
+
+
+@admin.register(ProductOption)
+class ProductOptionAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
+    list_display = ("name_ar", "code", "product", "is_required", "is_active")
+    list_filter = ("organization", "is_required", "is_active")
+    search_fields = ("name_ar", "name_en", "code", "product__name_ar")
+    readonly_fields = tuple(field.name for field in ProductOption._meta.fields)
+
+    def has_add_permission(self, request: object) -> bool:
+        return False
+
+    def has_change_permission(self, request: object, obj: object | None = None) -> bool:
+        return False
+
+    def has_delete_permission(self, request: object, obj: object | None = None) -> bool:
+        return False
+
+
+@admin.register(ProductOptionValue)
+class ProductOptionValueAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
+    list_display = ("name_ar", "code", "option", "color_hex", "is_active")
+    list_filter = ("organization", "is_active")
+    search_fields = ("name_ar", "name_en", "code", "option__name_ar")
+    readonly_fields = tuple(field.name for field in ProductOptionValue._meta.fields)
+
+    def has_add_permission(self, request: object) -> bool:
+        return False
+
+    def has_change_permission(self, request: object, obj: object | None = None) -> bool:
+        return False
+
+    def has_delete_permission(self, request: object, obj: object | None = None) -> bool:
+        return False
+
+
+@admin.register(ProductVariantOptionValue)
+class ProductVariantOptionValueAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
+    list_display = ("variant", "option", "value", "organization")
+    list_filter = ("organization", "option")
+    search_fields = ("variant__name_ar", "option__name_ar", "value__name_ar")
+    readonly_fields = tuple(field.name for field in ProductVariantOptionValue._meta.fields)
 
     def has_add_permission(self, request: object) -> bool:
         return False

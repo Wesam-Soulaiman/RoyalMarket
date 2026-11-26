@@ -328,3 +328,77 @@ PRODUCT_SEEDS: tuple[ProductSeed, ...] = (
         ),
     ),
 )
+
+
+@dataclass(frozen=True, slots=True)
+class ProductOptionValueSeed:
+    code: str
+    name_ar: str
+    name_en: str
+    color_hex: str = ""
+    sort_order: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class ProductOptionSeed:
+    code: str
+    name_ar: str
+    name_en: str
+    sort_order: int
+    values: tuple[ProductOptionValueSeed, ...]
+    variant_assignments: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ProductOptionSetSeed:
+    product_slug: str
+    options: tuple[ProductOptionSeed, ...]
+
+
+PRODUCT_OPTION_SET_SEEDS: tuple[ProductOptionSetSeed, ...] = (
+    ProductOptionSetSeed(
+        product_slug="noura-dishwashing-liquid",
+        options=(
+            ProductOptionSeed(
+                code="scent",
+                name_ar="الرائحة",
+                name_en="Scent",
+                sort_order=10,
+                values=(
+                    ProductOptionValueSeed("lemon", "ليمون", "Lemon", sort_order=10),
+                    ProductOptionValueSeed("apple", "تفاح", "Apple", sort_order=20),
+                ),
+                variant_assignments=(
+                    ("NOURA-DISH-1L", "lemon"),
+                    ("NOURA-DISH-2L", "lemon"),
+                ),
+            ),
+            ProductOptionSeed(
+                code="color",
+                name_ar="اللون",
+                name_en="Color",
+                sort_order=20,
+                values=(
+                    ProductOptionValueSeed(
+                        "yellow",
+                        "أصفر",
+                        "Yellow",
+                        color_hex="#FACC15",
+                        sort_order=10,
+                    ),
+                    ProductOptionValueSeed(
+                        "green",
+                        "أخضر",
+                        "Green",
+                        color_hex="#22C55E",
+                        sort_order=20,
+                    ),
+                ),
+                variant_assignments=(
+                    ("NOURA-DISH-1L", "yellow"),
+                    ("NOURA-DISH-2L", "yellow"),
+                ),
+            ),
+        ),
+    ),
+)

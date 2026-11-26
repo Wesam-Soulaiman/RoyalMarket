@@ -1,0 +1,43 @@
+# سياسة Seeders في RoyalMarket
+
+## القاعدة المعتمدة
+
+كل وحدة جديدة تحتوي بيانات مرجعية أو بيانات مطلوبة لتجربة الواجهة يجب أن تتضمن Seeder في نفس التغيير البرمجي. لا تعتبر الوحدة مكتملة قبل إضافة Seeder واختباره عندما تكون بيانات البداية مفيدة لها.
+
+يجب أن يكون كل Seeder:
+
+- قابلًا لإعادة التشغيل دون إنشاء سجلات مكررة (Idempotent).
+- معزولًا حسب `Organization` عندما تكون البيانات خاصة بمتجر.
+- غير مدمر: لا يحذف البيانات ولا يستبدل تعديلات الموظفين تلقائيًا.
+- قابلًا لتحديد المتجر من وسيط واضح مثل `--organization-slug`.
+- محميًا باختبارات تشغله مرتين وتتحقق من عدم التكرار.
+- متوافقًا مع Services وقيود قاعدة البيانات وآلية إبطال Cache الخاصة بالوحدة.
+
+## Seeders الحالية
+
+بعد تشغيل `bootstrap_store` يمكن إنشاء شجرة الأقسام التجريبية للمتجر الافتراضي:
+
+```powershell
+docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_categories
+```
+
+لتحديد متجر آخر:
+
+```powershell
+docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_categories --organization-slug=other-store
+```
+
+الأمر ينشئ أقسامًا عربية وإنجليزية متعددة المستويات. إذا وجد قسمًا يحمل `slug` نفسه، يتركه كما هو ولا يستبدل أي تعديل أدخله الموظف.
+
+## أوامر التأسيس الحالية
+
+```powershell
+# المؤسسة والفرع والمستودع الافتراضي
+docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py bootstrap_store
+
+# كتالوج الصلاحيات النظامي
+docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_permissions
+
+# شجرة الأقسام التجريبية
+docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_categories
+```

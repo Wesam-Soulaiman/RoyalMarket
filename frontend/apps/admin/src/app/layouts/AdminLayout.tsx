@@ -5,6 +5,7 @@ import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded';
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
 import DashboardOutlinedIcon from '@mui/icons-material/DashboardOutlined';
 import DarkModeRoundedIcon from '@mui/icons-material/DarkModeRounded';
+import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined';
 import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
 import LightModeRoundedIcon from '@mui/icons-material/LightModeRounded';
 import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
@@ -73,6 +74,13 @@ const navItems: NavItem[] = [
     path: '/catalog/categories',
     icon: CategoryOutlinedIcon,
     permission: 'catalog.view',
+    section: 'catalog',
+  },
+  {
+    labelKey: 'stockCounts',
+    path: '/inventory/counts',
+    icon: FactCheckOutlinedIcon,
+    permission: 'inventory.view',
     section: 'catalog',
   },
   {
@@ -275,7 +283,7 @@ export default function AdminLayout() {
             <ListItemButton
               component={NavLink}
               to={item.path}
-              end={item.path === '/'}
+              end={item.path === '/' || item.path === '/inventory'}
               onClick={onNavigate}
               aria-label={isCompact ? t(item.labelKey) : undefined}
               sx={{

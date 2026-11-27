@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="{{ language }}" dir="{{ direction }}">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{{ labels.title }} — {{ session.code }}</title>
+    <style>
+      :root { color-scheme: light; font-family: Arial, "Noto Sans Arabic", sans-serif; }
+      * { box-sizing: border-box; }
+      body { margin: 0; color: #17211b; background: #fff; font-size: 14px; }
+      main { max-width: 1180px; margin: 0 auto; padding: 28px; }
+      header { display: flex; justify-content: space-between; gap: 24px; align-items: flex-start; margin-bottom: 22px; }
+      h1 { margin: 0 0 6px; font-size: 26px; }
+      .code { direction: ltr; color: #526057; font-weight: 700; }
+      .print { border: 0; border-radius: 8px; padding: 10px 18px; background: #28764b; color: #fff; cursor: pointer; font: inherit; }
+      .meta, .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 20px; }
+      .field { padding: 12px; border: 1px solid #dbe3dd; border-radius: 10px; }
+      .label { display: block; color: #647269; font-size: 12px; margin-bottom: 5px; }
+      .value { font-weight: 700; }
+      table { width: 100%; border-collapse: collapse; }
+      th, td { padding: 10px 8px; border: 1px solid #dbe3dd; text-align: start; vertical-align: top; }
+      th { background: #eff5f1; font-size: 12px; }
+      .number { direction: ltr; text-align: center; white-space: nowrap; }
+      .positive { color: #177447; font-weight: 700; }
+      .negative { color: #b42318; font-weight: 700; }
+      h2 { margin: 24px 0 12px; font-size: 18px; }
+      @media (max-width: 720px) { .meta, .summary { grid-template-columns: 1fr; } main { padding: 16px; } }
+      @media print {
+        main { max-width: none; padding: 0; }
+        .print { display: none; }
+        thead { display: table-header-group; }
+        tr { break-inside: avoid; }
+        @page { size: A4 landscape; margin: 12mm; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div>
+          <h1>{{ labels.title }}</h1>
+          <div class="code">{{ session.code }}</div>
+        </div>
+        <button class="print" type="button" onclick="window.print()">{{ labels.print }}</button>
+      </header>
+
+      <section class="meta">
+        <div class="field"><span class="label">{{ labels.warehouse }}</span><span class="value">{{ warehouse_name }}</span></div>
+        <div class="field"><span class="label">{{ labels.status }}</span><span class="value">{{ status_label }}</span></div>
+        <div class="field"><span class="label">{{ labels.scope }}</span><span class="value">{{ scope_label }}</span></div>
+        <div class="field"><span class="label">{{ labels.snapshot_at }}</span><span class="value">{{ session.snapshot_at }}</span></div>
+        <div class="field"><span class="label">{{ labels.created_by }}</span><span class="value">{{ created_by_name }}</span></div>
+        <div class="field"><span class="label">{{ labels.completed_by }}</span><span class="value">{{ completed_by_name }}</span></div>
+      </section>
+
+      <table>
+        <thead>
+          <tr>
+            <th>{{ labels.product }}</th>
+            <th>{{ labels.sku }}</th>
+            <th>{{ labels.expected }}</th>
+            <th>{{ labels.reserved }}</th>
+            <th>{{ labels.counted }}</th>
+            <th>{{ labels.difference }}</th>
+            <th>{{ labels.reason }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+            <tr>
+              <td><strong>{{ row.product_name }}</strong><br />{{ row.variant_name }}</td>
+              <td class="number">{{ row.sku|default:"—" }}</td>
+              <td class="number">{{ row.expected }}</td>
+              <td class="number">{{ row.reserved }}</td>
+              <td class="number">{{ row.counted|default_if_none:"—" }}</td>
+              <td class="number {% if row.difference > 0 %}positive{% elif row.difference < 0 %}negative{% endif %}">{{ row.difference|default_if_none:"—" }}</td>
+              <td>{{ row.reason|default:"—" }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+
+      <h2>{{ labels.summary }}</h2>
+      <section class="summary">
+        <div class="field"><span class="label">{{ labels.total }}</span><span class="value">{{ line_count }}</span></div>
+        <div class="field"><span class="label">{{ labels.counted_total }}</span><span class="value">{{ counted_count }}</span></div>
+        <div class="field"><span class="label">{{ labels.variances }}</span><span class="value">{{ variance_count }}</span></div>
+      </section>
+    </main>
+  </body>
+</html>

@@ -242,3 +242,275 @@ class StockMovement(TenantModel):
             errors["reserved_after"] = "Reserved stock cannot exceed on-hand stock."
         if errors:
             raise ValidationError(errors)
+
+
+class StockCountSession(TenantModel):
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        COMPLETED = "completed", "Completed"
+        CANCELLED = "cancelled", "Cancelled"
+
+    class Scope(models.TextChoices):
+        ALL = "all", "All products"
+        CATEGORY = "category", "Category"
+        SELECTED = "selected", "Selected products"
+
+    organization = models.ForeignKey(
+        "organizations.Organization",
+        on_delete=models.PROTECT,
+        related_name="stock_count_sessions",
+        db_index=False,
+    )
+    warehouse = models.ForeignKey(
+        "organizations.Warehouse",
+        on_delete=models.PROTECT,
+        related_name="stock_count_sessions",
+        db_index=False,
+    )
+    category = models.ForeignKey(
+        "catalog.Category",
+        on_delete=models.PROTECT,
+        related_name="stock_count_sessions",
+        blank=True,
+        null=True,
+    )
+    code = models.CharField(max_length=40)
+    title = models.CharField(max_length=180)
+    scope = models.CharField(max_length=16, choices=Scope.choices, default=Scope.ALL)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.DRAFT)
+    snapshot_at = models.DateTimeField(default=timezone.now)
+    notes = models.TextField(blank=True)
+    created_by = models.ForeignKey(
+        "accounts.EmployeeProfile",
+        on_delete=models.PROTECT,
+        related_name="created_stock_count_sessions",
+        blank=True,
+        null=True,
+    )
+    completed_by = models.ForeignKey(
+        "accounts.EmployeeProfile",
+        on_delete=models.PROTECT,
+        related_name="completed_stock_count_sessions",
+        blank=True,
+        null=True,
+    )
+    completed_at = models.DateTimeField(blank=True, null=True)
+    cancelled_by = models.ForeignKey(
+        "accounts.EmployeeProfile",
+        on_delete=models.PROTECT,
+        related_name="cancelled_stock_count_sessions",
+        blank=True,
+        null=True,
+    )
+    cancelled_at = models.DateTimeField(blank=True, null=True)
+    cancellation_reason = models.CharField(max_length=500, blank=True)
+
+    class Meta:
+        ordering = ("-created_at", "-id")
+        indexes = [
+            models.Index(
+                fields=("organization", "status", "-created_at", "id"),
+                name="inv_count_status_time_idx",
+            ),
+            models.Index(
+                fields=("organization", "warehouse", "-created_at", "id"),
+                name="inv_count_wh_time_idx",
+            ),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=("organization", "code"),
+                name="inv_count_org_code_uniq",
+            ),
+            models.UniqueConstraint(
+                fields=("organization", "warehouse"),
+                condition=models.Q(status="draft"),
+                name="inv_count_one_draft_per_wh",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(code="") & models.Q(code=Trim("code")),
+                name="inv_count_code_canonical",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(title="") & models.Q(title=Trim("title")),
+                name="inv_count_title_canonical",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(scope="category", category__isnull=False)
+                    | models.Q(scope__in=("all", "selected"), category__isnull=True)
+                ),
+                name="inv_count_scope_category_valid",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(
+                        status="draft",
+                        completed_at__isnull=True,
+                        cancelled_at__isnull=True,
+                    )
+                    | models.Q(
+                        status="completed",
+                        completed_at__isnull=False,
+                        cancelled_at__isnull=True,
+                    )
+                    | models.Q(
+                        status="cancelled",
+                        completed_at__isnull=True,
+                        cancelled_at__isnull=False,
+                    )
+                ),
+                name="inv_count_status_timestamps_valid",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.code} — {self.title}"
+
+    def clean(self) -> None:
+        super().clean()
+        self.code = self.code.strip().upper()
+        self.title = self.title.strip()
+        self.notes = self.notes.strip()
+        self.cancellation_reason = self.cancellation_reason.strip()
+        errors: dict[str, str] = {}
+        if self.warehouse_id and self.warehouse.organization_id != self.organization_id:
+            errors["warehouse"] = "The warehouse must belong to the same organization."
+        if self.scope == self.Scope.CATEGORY:
+            if self.category is None:
+                errors["category"] = "A category is required for category stock counts."
+            elif self.category.organization_id != self.organization_id:
+                errors["category"] = "The category must belong to the same organization."
+        elif self.category is not None:
+            errors["category"] = "Only category stock counts can have a category."
+        for field_name in ("created_by", "completed_by", "cancelled_by"):
+            employee = getattr(self, field_name)
+            if employee is not None and employee.organization_id != self.organization_id:
+                errors[field_name] = "The employee must belong to the same organization."
+        if errors:
+            raise ValidationError(errors)
+
+
+class StockCountLine(TenantModel):
+    organization = models.ForeignKey(
+        "organizations.Organization",
+        on_delete=models.PROTECT,
+        related_name="stock_count_lines",
+        db_index=False,
+    )
+    session = models.ForeignKey(
+        StockCountSession,
+        on_delete=models.PROTECT,
+        related_name="lines",
+        db_index=False,
+    )
+    balance = models.ForeignKey(
+        InventoryBalance,
+        on_delete=models.PROTECT,
+        related_name="stock_count_lines",
+        db_index=False,
+    )
+    variant = models.ForeignKey(
+        "catalog.ProductVariant",
+        on_delete=models.PROTECT,
+        related_name="stock_count_lines",
+        db_index=False,
+    )
+    expected_on_hand = models.DecimalField(max_digits=18, decimal_places=3)
+    reserved_at_snapshot = models.DecimalField(max_digits=18, decimal_places=3)
+    counted_quantity = models.DecimalField(
+        max_digits=18,
+        decimal_places=3,
+        blank=True,
+        null=True,
+    )
+    reason = models.CharField(max_length=400, blank=True)
+    counted_by = models.ForeignKey(
+        "accounts.EmployeeProfile",
+        on_delete=models.PROTECT,
+        related_name="stock_count_lines",
+        blank=True,
+        null=True,
+    )
+    counted_at = models.DateTimeField(blank=True, null=True)
+    product_name_ar = models.CharField(max_length=180)
+    product_name_en = models.CharField(max_length=180)
+    variant_name_ar = models.CharField(max_length=180)
+    variant_name_en = models.CharField(max_length=180)
+    sku = models.CharField(max_length=80, blank=True)
+    barcode = models.CharField(max_length=80, blank=True)
+    unit = models.CharField(max_length=16, choices=ProductVariant.Unit.choices)
+    unit_value = models.DecimalField(max_digits=12, decimal_places=3)
+    sort_order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ("session_id", "sort_order", "id")
+        indexes = [
+            models.Index(
+                fields=("organization", "session", "sort_order", "id"),
+                name="inv_count_line_session_idx",
+            ),
+            models.Index(
+                fields=("organization", "balance", "id"),
+                name="inv_count_line_balance_idx",
+            ),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=("session", "balance"),
+                name="inv_count_line_balance_uniq",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(expected_on_hand__gte=0),
+                name="inv_count_line_expected_nonnegative",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(reserved_at_snapshot__gte=0),
+                name="inv_count_line_reserved_nonnegative",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(reserved_at_snapshot__lte=models.F("expected_on_hand")),
+                name="inv_count_line_reserved_lte_expected",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(counted_quantity__isnull=True)
+                | models.Q(counted_quantity__gte=0),
+                name="inv_count_line_counted_nonnegative",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(counted_quantity__isnull=True, counted_at__isnull=True)
+                    | models.Q(counted_quantity__isnull=False, counted_at__isnull=False)
+                ),
+                name="inv_count_line_counted_timestamp_valid",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.session.code} — {self.product_name_ar} — {self.variant_name_ar}"
+
+    @property
+    def difference(self) -> Decimal | None:
+        if self.counted_quantity is None:
+            return None
+        return self.counted_quantity - self.expected_on_hand
+
+    def clean(self) -> None:
+        super().clean()
+        self.reason = self.reason.strip()
+        errors: dict[str, str] = {}
+        if self.session_id and self.session.organization_id != self.organization_id:
+            errors["session"] = "The stock count session belongs to another organization."
+        if self.balance_id:
+            if self.balance.organization_id != self.organization_id:
+                errors["balance"] = "The inventory balance belongs to another organization."
+            if self.session_id and self.balance.warehouse_id != self.session.warehouse_id:
+                errors["balance"] = "The balance warehouse must match the count session."
+        if self.variant_id and self.variant.organization_id != self.organization_id:
+            errors["variant"] = "The product variant belongs to another organization."
+        if self.balance_id and self.variant_id and self.balance.variant_id != self.variant_id:
+            errors["variant"] = "The variant must match the inventory balance."
+        if self.counted_by is not None and self.counted_by.organization_id != self.organization_id:
+            errors["counted_by"] = "The employee belongs to another organization."
+        if errors:
+            raise ValidationError(errors)

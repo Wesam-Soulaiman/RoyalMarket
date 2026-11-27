@@ -393,6 +393,132 @@ export interface StockMovementListParams {
   movement_type?: StockMovementType;
 }
 
+export type StockCountStatus = 'draft' | 'completed' | 'cancelled';
+export type StockCountScope = 'all' | 'category' | 'selected';
+export type StockCountLineStatus = 'all' | 'uncounted' | 'counted' | 'variance' | 'matched';
+
+export interface StockCountSession {
+  id: string;
+  code: string;
+  title: string;
+  warehouse: string;
+  warehouse_name_ar: string;
+  warehouse_name_en: string;
+  warehouse_code: string;
+  scope: StockCountScope;
+  category: string | null;
+  category_name_ar: string | null;
+  category_name_en: string | null;
+  status: StockCountStatus;
+  snapshot_at: string;
+  notes: string;
+  created_by: string | null;
+  created_by_name: string | null;
+  completed_by: string | null;
+  completed_by_name: string | null;
+  completed_at: string | null;
+  cancelled_by: string | null;
+  cancelled_by_name: string | null;
+  cancelled_at: string | null;
+  cancellation_reason: string;
+  line_count: number;
+  counted_count: number;
+  variance_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface StockCountLine {
+  id: string;
+  session: string;
+  balance: string;
+  variant: string;
+  product_name_ar: string;
+  product_name_en: string;
+  variant_name_ar: string;
+  variant_name_en: string;
+  sku: string;
+  barcode: string;
+  unit: ProductUnit;
+  unit_value: string;
+  expected_on_hand: string;
+  reserved_at_snapshot: string;
+  counted_quantity: string | null;
+  difference: string | null;
+  reason: string;
+  counted_by: string | null;
+  counted_by_name: string | null;
+  counted_at: string | null;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface StockCountSummary {
+  draft: number;
+  completed: number;
+  cancelled: number;
+}
+
+export interface StockCountWarehouseOption {
+  id: string;
+  name_ar: string;
+  name_en: string;
+  code: string;
+  is_default: boolean;
+}
+
+export interface StockCountCategoryOption {
+  id: string;
+  name_ar: string;
+  name_en: string;
+  parent_id: string | null;
+  parent_name_ar: string | null;
+  parent_name_en: string | null;
+}
+
+export interface StockCountVariantOption {
+  balance_id: string;
+  variant_id: string;
+  product_name_ar: string;
+  product_name_en: string;
+  variant_name_ar: string;
+  variant_name_en: string;
+  sku: string;
+  barcode: string;
+  on_hand: string;
+}
+
+export interface StockCountListParams {
+  page?: number;
+  page_size?: number;
+  search?: string;
+  status?: StockCountStatus;
+  warehouse_id?: string;
+}
+
+export interface StockCountLineListParams {
+  page?: number;
+  page_size?: number;
+  search?: string;
+  line_status?: StockCountLineStatus;
+}
+
+export interface StockCountCreatePayload {
+  warehouse_id: string;
+  title: string;
+  scope: StockCountScope;
+  category_id?: string | null;
+  variant_ids?: string[];
+  notes?: string;
+}
+
+export interface StockCountLineUpdatePayload {
+  line_id: string;
+  counted_quantity: string | null;
+  reason?: string;
+}
+
 export interface Supplier {
   id: string;
   name_ar: string;
@@ -912,6 +1038,110 @@ export const inventoryApi = {
     const response = await apiClient.get<PaginatedResponse<StockMovement>>(
       organizationPath(organizationId, 'inventory/movements/'),
       { params },
+    );
+    return response.data;
+  },
+  getStockCounts: async (
+    organizationId: string,
+    params: StockCountListParams = {},
+  ): Promise<PaginatedResponse<StockCountSession>> => {
+    const response = await apiClient.get<PaginatedResponse<StockCountSession>>(
+      organizationPath(organizationId, 'inventory/counts/'),
+      { params },
+    );
+    return response.data;
+  },
+  getStockCount: async (organizationId: string, sessionId: string): Promise<StockCountSession> => {
+    const response = await apiClient.get<StockCountSession>(
+      organizationPath(organizationId, `inventory/counts/${sessionId}/`),
+    );
+    return response.data;
+  },
+  createStockCount: async (
+    organizationId: string,
+    payload: StockCountCreatePayload,
+  ): Promise<StockCountSession> => {
+    const response = await apiClient.post<StockCountSession>(
+      organizationPath(organizationId, 'inventory/counts/'),
+      payload,
+    );
+    return response.data;
+  },
+  getStockCountLines: async (
+    organizationId: string,
+    sessionId: string,
+    params: StockCountLineListParams = {},
+  ): Promise<PaginatedResponse<StockCountLine>> => {
+    const response = await apiClient.get<PaginatedResponse<StockCountLine>>(
+      organizationPath(organizationId, `inventory/counts/${sessionId}/lines/`),
+      { params },
+    );
+    return response.data;
+  },
+  updateStockCountLines: async (
+    organizationId: string,
+    sessionId: string,
+    lines: StockCountLineUpdatePayload[],
+  ): Promise<StockCountLine[]> => {
+    const response = await apiClient.patch<StockCountLine[]>(
+      organizationPath(organizationId, `inventory/counts/${sessionId}/lines/`),
+      { lines },
+    );
+    return response.data;
+  },
+  completeStockCount: async (
+    organizationId: string,
+    sessionId: string,
+  ): Promise<StockCountSession> => {
+    const response = await apiClient.post<StockCountSession>(
+      organizationPath(organizationId, `inventory/counts/${sessionId}/complete/`),
+      { confirm: true },
+    );
+    return response.data;
+  },
+  cancelStockCount: async (
+    organizationId: string,
+    sessionId: string,
+    reason: string,
+  ): Promise<StockCountSession> => {
+    const response = await apiClient.post<StockCountSession>(
+      organizationPath(organizationId, `inventory/counts/${sessionId}/cancel/`),
+      { reason },
+    );
+    return response.data;
+  },
+  getStockCountSummary: async (organizationId: string): Promise<StockCountSummary> => {
+    const response = await apiClient.get<StockCountSummary>(
+      organizationPath(organizationId, 'inventory/counts/summary/'),
+    );
+    return response.data;
+  },
+  getStockCountWarehouses: async (
+    organizationId: string,
+  ): Promise<PaginatedResponse<StockCountWarehouseOption>> => {
+    const response = await apiClient.get<PaginatedResponse<StockCountWarehouseOption>>(
+      organizationPath(organizationId, 'inventory/counts/options/warehouses/'),
+      { params: { page_size: 100 } },
+    );
+    return response.data;
+  },
+  getStockCountCategories: async (
+    organizationId: string,
+  ): Promise<PaginatedResponse<StockCountCategoryOption>> => {
+    const response = await apiClient.get<PaginatedResponse<StockCountCategoryOption>>(
+      organizationPath(organizationId, 'inventory/counts/options/categories/'),
+      { params: { page_size: 100 } },
+    );
+    return response.data;
+  },
+  getStockCountVariants: async (
+    organizationId: string,
+    warehouseId: string,
+    search = '',
+  ): Promise<PaginatedResponse<StockCountVariantOption>> => {
+    const response = await apiClient.get<PaginatedResponse<StockCountVariantOption>>(
+      organizationPath(organizationId, 'inventory/counts/options/variants/'),
+      { params: { warehouse_id: warehouseId, search, page_size: 100 } },
     );
     return response.data;
   },

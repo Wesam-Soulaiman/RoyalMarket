@@ -1,6 +1,11 @@
 from django.contrib import admin
 
-from apps.inventory.models import InventoryBalance, StockMovement
+from apps.inventory.models import (
+    InventoryBalance,
+    StockCountLine,
+    StockCountSession,
+    StockMovement,
+)
 
 
 class ReadOnlyInventoryAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
@@ -55,3 +60,25 @@ class StockMovementAdmin(ReadOnlyInventoryAdmin):
         "reference_id",
     )
     readonly_fields = tuple(field.name for field in StockMovement._meta.fields)
+
+
+@admin.register(StockCountSession)
+class StockCountSessionAdmin(ReadOnlyInventoryAdmin):
+    list_display = ("code", "title", "warehouse", "scope", "status", "created_at")
+    list_filter = ("organization", "warehouse", "scope", "status")
+    search_fields = ("code", "title", "notes")
+    readonly_fields = tuple(field.name for field in StockCountSession._meta.fields)
+
+
+@admin.register(StockCountLine)
+class StockCountLineAdmin(ReadOnlyInventoryAdmin):
+    list_display = (
+        "session",
+        "product_name_ar",
+        "variant_name_ar",
+        "expected_on_hand",
+        "counted_quantity",
+    )
+    list_filter = ("organization", "session__warehouse", "session__status")
+    search_fields = ("session__code", "product_name_ar", "product_name_en", "sku", "barcode")
+    readonly_fields = tuple(field.name for field in StockCountLine._meta.fields)

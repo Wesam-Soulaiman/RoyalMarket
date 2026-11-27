@@ -17,6 +17,7 @@ const CategoriesPage = lazy(() => import('@/features/catalog/categories/Categori
 const BrandsPage = lazy(() => import('@/features/catalog/brands/BrandsPage'));
 const ProductsPage = lazy(() => import('@/features/catalog/products/ProductsPage'));
 const InventoryPage = lazy(() => import('@/features/inventory/InventoryPage'));
+const StockCountsPage = lazy(() => import('@/features/inventory/stock-counts/StockCountsPage'));
 const SuppliersPage = lazy(() => import('@/features/procurement/SuppliersPage'));
 const PurchasesPage = lazy(() => import('@/features/procurement/PurchasesPage'));
 const OtpPasswordPage = lazy(() => import('@/features/auth/OtpPasswordPage'));
@@ -69,6 +70,10 @@ export const router = createBrowserRouter([
                   {
                     path: '/inventory',
                     element: lazyPage(<InventoryPage />),
+                  },
+                  {
+                    path: '/inventory/counts',
+                    element: lazyPage(<StockCountsPage />),
                   },
                 ],
               },

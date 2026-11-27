@@ -11,7 +11,17 @@ void i18n
     supportedLngs: ['ar', 'en'],
     fallbackLng: 'ar',
     defaultNS: 'common',
-    ns: ['common', 'auth', 'catalog', 'brands', 'products', 'inventory', 'suppliers', 'purchases'],
+    ns: [
+      'common',
+      'auth',
+      'catalog',
+      'brands',
+      'products',
+      'inventory',
+      'stockCounts',
+      'suppliers',
+      'purchases',
+    ],
     load: 'languageOnly',
     interpolation: { escapeValue: false },
     detection: {

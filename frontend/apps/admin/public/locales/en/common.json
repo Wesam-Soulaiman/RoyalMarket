@@ -1,6 +1,7 @@
 {
   "brand": "Royal Market",
   "inventory": "Inventory",
+  "stockCounts": "Stock counts",
   "procurement": "Procurement",
   "suppliers": "Suppliers",
   "purchases": "Purchases",
@@ -67,6 +68,7 @@
   "brandsDescription": "Manage product brands",
   "productsDescription": "Manage products, prices, sizes, and barcodes",
   "inventoryDescription": "Monitor quantities, alerts, expiry dates, and stock movements",
+  "stockCountsDescription": "Count physical stock and approve documented variances",
   "suppliersDescription": "Manage supplier contacts and outstanding balances",
   "purchasesDescription": "Record purchase invoices and receive goods into inventory",
   "employeesDescription": "Employee accounts and status",

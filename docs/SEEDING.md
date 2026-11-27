@@ -53,6 +53,16 @@ docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen 
 
 يشغّل `seed_inventory` بذور المنتجات المطلوبة أولًا، ثم ينشئ الأرصدة المفقودة ويسجل الكمية الافتتاحية كحركة مخزون فعلية. الأمر قابل لإعادة التشغيل وغير مدمر؛ أي رصيد لديه حركة سابقة أو كمية فعلية يتركه كما هو ولا يستبدل تعديلات الموظفين. ويمكن استهداف متجر آخر باستخدام `--organization-slug=other-store`.
 
+## جلسات الجرد التجريبية
+
+لإنشاء جلسة جرد معتمدة فيها فرق موثق وجلسة مفتوحة لإكمال العد:
+
+```powershell
+docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_stock_counts --organization-slug=royal-market
+```
+
+يشغّل `seed_stock_counts` بذور المخزون المطلوبة أولًا، ثم ينشئ جلستين برمزين ثابتين. جلسة الجرد المعتمدة تنشئ حركة `count_adjustment` واحدة فقط، وإعادة تشغيل الأمر لا تكرر الجلسات ولا حركة المخزون. إذا كان للمستودع جلسة مفتوحة أخرى، لا يستبدلها Seeder ولا ينشئ جلسة متعارضة معها.
+
 ## الموردون وفواتير الشراء التجريبية
 
 لإضافة موردين وفاتورتي شراء تجريبيتين، إحداهما مستلمة إلى المخزون والأخرى مسودة:
@@ -99,6 +109,9 @@ docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen 
 
 # أرصدة المخزون والحركات الافتتاحية التجريبية
 docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_inventory
+
+# جلسات الجرد والتسوية التجريبية
+docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_stock_counts --organization-slug=royal-market
 
 # الموردون وفواتير الشراء وحركة الاستلام التجريبية
 docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_procurement --organization-slug=royal-market

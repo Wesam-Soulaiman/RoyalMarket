@@ -1,6 +1,7 @@
 import CategoryOutlinedIcon from '@mui/icons-material/CategoryOutlined';
 import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
+import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined';
 import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
 import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
 import LocalMallOutlinedIcon from '@mui/icons-material/LocalMallOutlined';
@@ -57,6 +58,13 @@ const quickLinks: QuickLink[] = [
     descriptionKey: 'inventoryDescription',
     path: '/inventory',
     icon: Inventory2OutlinedIcon,
+    permission: 'inventory.view',
+  },
+  {
+    titleKey: 'stockCounts',
+    descriptionKey: 'stockCountsDescription',
+    path: '/inventory/counts',
+    icon: FactCheckOutlinedIcon,
     permission: 'inventory.view',
   },
   {

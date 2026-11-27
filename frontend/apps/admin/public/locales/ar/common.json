@@ -1,6 +1,7 @@
 {
   "brand": "Royal Market",
   "inventory": "المخزون",
+  "stockCounts": "جلسات الجرد",
   "procurement": "المشتريات",
   "suppliers": "الموردون",
   "purchases": "فواتير الشراء",
@@ -67,6 +68,7 @@
   "brandsDescription": "إدارة العلامات التجارية للمنتجات",
   "productsDescription": "إدارة المنتجات والأسعار والأحجام والباركود",
   "inventoryDescription": "متابعة الكميات والتنبيهات والصلاحية وحركات المخزون",
+  "stockCountsDescription": "جرد المخزون الفعلي واعتماد الفروقات الموثقة",
   "suppliersDescription": "إدارة بيانات الموردين والأرصدة المستحقة",
   "purchasesDescription": "تسجيل فواتير الشراء واستلام البضاعة إلى المخزون",
   "employeesDescription": "حسابات الموظفين وحالاتهم",

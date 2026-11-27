@@ -53,6 +53,16 @@ docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen 
 
 يشغّل `seed_inventory` بذور المنتجات المطلوبة أولًا، ثم ينشئ الأرصدة المفقودة ويسجل الكمية الافتتاحية كحركة مخزون فعلية. الأمر قابل لإعادة التشغيل وغير مدمر؛ أي رصيد لديه حركة سابقة أو كمية فعلية يتركه كما هو ولا يستبدل تعديلات الموظفين. ويمكن استهداف متجر آخر باستخدام `--organization-slug=other-store`.
 
+## الموردون وفواتير الشراء التجريبية
+
+لإضافة موردين وفاتورتي شراء تجريبيتين، إحداهما مستلمة إلى المخزون والأخرى مسودة:
+
+```powershell
+docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_procurement --organization-slug=royal-market
+```
+
+يشغّل `seed_procurement` بذور المخزون المطلوبة أولًا، ثم ينشئ البيانات المفقودة فقط. الفاتورة المستلمة تستخدم مفتاح استلام ثابتًا، لذلك لا تتكرر حركة `purchase_receipt` ولا تزداد الكمية مرة ثانية عند إعادة تشغيل الأمر. لا يغيّر الأمر فواتير أو موردين موجودين ولا يستبدل تعديلات الموظفين.
+
 لإضافة صورة تجريبية مولدة محليًا لكل منتج دون استبدال أي صورة موجودة:
 
 ```powershell
@@ -89,4 +99,7 @@ docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen 
 
 # أرصدة المخزون والحركات الافتتاحية التجريبية
 docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_inventory
+
+# الموردون وفواتير الشراء وحركة الاستلام التجريبية
+docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_procurement --organization-slug=royal-market
 ```

@@ -393,6 +393,162 @@ export interface StockMovementListParams {
   movement_type?: StockMovementType;
 }
 
+export interface Supplier {
+  id: string;
+  name_ar: string;
+  name_en: string;
+  contact_name: string;
+  phone_number: string;
+  whatsapp_number: string;
+  email: string;
+  address_ar: string;
+  address_en: string;
+  notes: string;
+  opening_balance_usd: string;
+  outstanding_usd: string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SupplierWritePayload {
+  name_ar: string;
+  name_en: string;
+  contact_name?: string;
+  phone_number?: string;
+  whatsapp_number?: string;
+  email?: string;
+  address_ar?: string;
+  address_en?: string;
+  notes?: string;
+  opening_balance_usd?: string;
+}
+
+export type SupplierUpdatePayload = SupplierWritePayload;
+
+export interface SupplierListParams {
+  page?: number;
+  page_size?: number;
+  search?: string;
+  is_active?: boolean;
+}
+
+export interface SupplierSummary {
+  id: string;
+  name_ar: string;
+  name_en: string;
+  is_active: boolean;
+}
+
+export type PurchaseInvoiceStatus = 'draft' | 'received' | 'cancelled';
+
+export interface PurchaseInvoiceLine {
+  id: string;
+  variant: string;
+  product_id: string;
+  product_name_ar: string;
+  product_name_en: string;
+  variant_name_ar: string;
+  variant_name_en: string;
+  sku: string;
+  barcode: string;
+  unit: ProductUnit;
+  unit_value: string;
+  quantity: string;
+  unit_cost_usd: string;
+  line_total_usd: string;
+  nearest_expiry_date: string | null;
+  notes: string;
+  sort_order: number;
+}
+
+export interface PurchaseInvoice {
+  id: string;
+  supplier: SupplierSummary;
+  warehouse: string;
+  warehouse_name_ar: string;
+  warehouse_name_en: string;
+  warehouse_code: string;
+  supplier_invoice_number: string;
+  invoice_date: string;
+  status: PurchaseInvoiceStatus;
+  subtotal_usd: string;
+  discount_usd: string;
+  total_usd: string;
+  paid_usd: string;
+  remaining_usd: string;
+  notes: string;
+  created_by: string | null;
+  created_by_name: string | null;
+  received_by: string | null;
+  received_by_name: string | null;
+  received_at: string | null;
+  cancelled_by: string | null;
+  cancelled_by_name: string | null;
+  cancelled_at: string | null;
+  cancellation_reason: string;
+  lines: PurchaseInvoiceLine[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PurchaseLineWritePayload {
+  variant_id: string;
+  quantity: string;
+  unit_cost_usd: string;
+  nearest_expiry_date?: string | null;
+  notes?: string;
+  sort_order?: number;
+}
+
+export interface PurchaseInvoiceWritePayload {
+  supplier_id: string;
+  warehouse_id: string;
+  supplier_invoice_number?: string;
+  invoice_date: string;
+  discount_usd?: string;
+  paid_usd?: string;
+  notes?: string;
+  lines: PurchaseLineWritePayload[];
+}
+
+export interface PurchaseInvoiceListParams {
+  page?: number;
+  page_size?: number;
+  search?: string;
+  status?: PurchaseInvoiceStatus;
+  supplier_id?: string;
+}
+
+export interface PurchaseVariantOption {
+  id: string;
+  product_id: string;
+  product_name_ar: string;
+  product_name_en: string;
+  variant_name_ar: string;
+  variant_name_en: string;
+  sku: string;
+  barcode: string;
+  unit: ProductUnit;
+  unit_value: string;
+  current_cost_usd: string;
+}
+
+export interface WarehouseOption {
+  id: string;
+  name_ar: string;
+  name_en: string;
+  code: string;
+  is_default: boolean;
+}
+
+export interface ProcurementSummary {
+  suppliers: number;
+  drafts: number;
+  received: number;
+  outstanding_usd: string;
+}
+
 export interface PaginatedResponse<T> {
   count: number;
   next: string | null;
@@ -756,6 +912,127 @@ export const inventoryApi = {
     const response = await apiClient.get<PaginatedResponse<StockMovement>>(
       organizationPath(organizationId, 'inventory/movements/'),
       { params },
+    );
+    return response.data;
+  },
+};
+
+export const procurementApi = {
+  getSuppliers: async (
+    organizationId: string,
+    params: SupplierListParams = {},
+  ): Promise<PaginatedResponse<Supplier>> => {
+    const response = await apiClient.get<PaginatedResponse<Supplier>>(
+      organizationPath(organizationId, 'procurement/suppliers/'),
+      { params },
+    );
+    return response.data;
+  },
+  createSupplier: async (
+    organizationId: string,
+    payload: SupplierWritePayload,
+  ): Promise<Supplier> => {
+    const response = await apiClient.post<Supplier>(
+      organizationPath(organizationId, 'procurement/suppliers/'),
+      payload,
+    );
+    return response.data;
+  },
+  updateSupplier: async (
+    organizationId: string,
+    supplierId: string,
+    payload: SupplierUpdatePayload,
+  ): Promise<Supplier> => {
+    const response = await apiClient.patch<Supplier>(
+      organizationPath(organizationId, `procurement/suppliers/${supplierId}/`),
+      payload,
+    );
+    return response.data;
+  },
+  setSupplierActive: async (
+    organizationId: string,
+    supplierId: string,
+    isActive: boolean,
+  ): Promise<Supplier> => {
+    const response = await apiClient.put<Supplier>(
+      organizationPath(organizationId, `procurement/suppliers/${supplierId}/status/`),
+      { is_active: isActive },
+    );
+    return response.data;
+  },
+  getInvoices: async (
+    organizationId: string,
+    params: PurchaseInvoiceListParams = {},
+  ): Promise<PaginatedResponse<PurchaseInvoice>> => {
+    const response = await apiClient.get<PaginatedResponse<PurchaseInvoice>>(
+      organizationPath(organizationId, 'procurement/invoices/'),
+      { params },
+    );
+    return response.data;
+  },
+  createInvoice: async (
+    organizationId: string,
+    payload: PurchaseInvoiceWritePayload,
+  ): Promise<PurchaseInvoice> => {
+    const response = await apiClient.post<PurchaseInvoice>(
+      organizationPath(organizationId, 'procurement/invoices/'),
+      payload,
+    );
+    return response.data;
+  },
+  updateInvoice: async (
+    organizationId: string,
+    invoiceId: string,
+    payload: PurchaseInvoiceWritePayload,
+  ): Promise<PurchaseInvoice> => {
+    const response = await apiClient.patch<PurchaseInvoice>(
+      organizationPath(organizationId, `procurement/invoices/${invoiceId}/`),
+      payload,
+    );
+    return response.data;
+  },
+  receiveInvoice: async (
+    organizationId: string,
+    invoiceId: string,
+    idempotencyKey: string,
+  ): Promise<PurchaseInvoice> => {
+    const response = await apiClient.post<PurchaseInvoice>(
+      organizationPath(organizationId, `procurement/invoices/${invoiceId}/receive/`),
+      { idempotency_key: idempotencyKey },
+    );
+    return response.data;
+  },
+  cancelInvoice: async (
+    organizationId: string,
+    invoiceId: string,
+    reason: string,
+  ): Promise<PurchaseInvoice> => {
+    const response = await apiClient.post<PurchaseInvoice>(
+      organizationPath(organizationId, `procurement/invoices/${invoiceId}/cancel/`),
+      { reason },
+    );
+    return response.data;
+  },
+  getVariants: async (
+    organizationId: string,
+    params: { page?: number; page_size?: number; search?: string } = {},
+  ): Promise<PaginatedResponse<PurchaseVariantOption>> => {
+    const response = await apiClient.get<PaginatedResponse<PurchaseVariantOption>>(
+      organizationPath(organizationId, 'procurement/variants/'),
+      { params },
+    );
+    return response.data;
+  },
+  getWarehouses: async (organizationId: string): Promise<PaginatedResponse<WarehouseOption>> => {
+    const response = await apiClient.get<PaginatedResponse<WarehouseOption>>(
+      organizationPath(organizationId, 'procurement/warehouses/'),
+      { params: { page_size: 100 } },
+    );
+    return response.data;
+  },
+  getSummary: async (organizationId: string): Promise<ProcurementSummary> => {
+    const response = await apiClient.get<ProcurementSummary>(
+      organizationPath(organizationId, 'procurement/summary/'),
     );
     return response.data;
   },

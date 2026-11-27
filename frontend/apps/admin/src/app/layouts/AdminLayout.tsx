@@ -1,4 +1,5 @@
 import AssignmentIndOutlinedIcon from '@mui/icons-material/AssignmentIndOutlined';
+import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
 import CategoryOutlinedIcon from '@mui/icons-material/CategoryOutlined';
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded';
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
@@ -9,6 +10,7 @@ import LightModeRoundedIcon from '@mui/icons-material/LightModeRounded';
 import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
 import MenuRoundedIcon from '@mui/icons-material/MenuRounded';
+import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 import SellOutlinedIcon from '@mui/icons-material/SellOutlined';
 import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined';
 import StorefrontOutlinedIcon from '@mui/icons-material/StorefrontOutlined';
@@ -54,7 +56,7 @@ interface NavItem {
   path: string;
   icon: ElementType<SvgIconProps>;
   permission?: string;
-  section: 'overview' | 'catalog' | 'access' | 'system';
+  section: 'overview' | 'catalog' | 'procurement' | 'access' | 'system';
 }
 
 const navItems: NavItem[] = [
@@ -86,6 +88,20 @@ const navItems: NavItem[] = [
     icon: SellOutlinedIcon,
     permission: 'catalog.view',
     section: 'catalog',
+  },
+  {
+    labelKey: 'suppliers',
+    path: '/procurement/suppliers',
+    icon: BusinessOutlinedIcon,
+    permission: 'suppliers.view',
+    section: 'procurement',
+  },
+  {
+    labelKey: 'purchases',
+    path: '/procurement/purchases',
+    icon: ReceiptLongOutlinedIcon,
+    permission: 'purchases.view',
+    section: 'procurement',
   },
   {
     labelKey: 'employees',

@@ -1,6 +1,9 @@
 {
   "brand": "Royal Market",
   "inventory": "Inventory",
+  "procurement": "Procurement",
+  "suppliers": "Suppliers",
+  "purchases": "Purchases",
   "adminPanel": "Admin panel",
   "dashboard": "Dashboard",
   "overview": "Overview",
@@ -64,6 +67,8 @@
   "brandsDescription": "Manage product brands",
   "productsDescription": "Manage products, prices, sizes, and barcodes",
   "inventoryDescription": "Monitor quantities, alerts, expiry dates, and stock movements",
+  "suppliersDescription": "Manage supplier contacts and outstanding balances",
+  "purchasesDescription": "Record purchase invoices and receive goods into inventory",
   "employeesDescription": "Employee accounts and status",
   "rolesDescription": "Custom roles and dynamic permissions",
   "systemReadiness": "System readiness",
@@ -72,8 +77,10 @@
   "authenticationReady": "Phone login and session management are operational.",
   "permissions": "Permissions",
   "permissionsReady": "Custom roles and permission checks are ready.",
-  "catalogModule": "Product catalog",
-  "catalogNextStep": "Products, optimized images, and inventory are ready; purchasing and receiving are next.",
+  "procurementModule": "Inventory & procurement",
+  "procurementReady": "Products, inventory, suppliers, and purchase receiving are operational.",
+  "ordersModule": "Customer orders",
+  "ordersNextStep": "Customers, addresses, carts, orders, and stock reservations are the next implementation phase.",
   "ready": "Ready",
   "nextStep": "Next"
 }

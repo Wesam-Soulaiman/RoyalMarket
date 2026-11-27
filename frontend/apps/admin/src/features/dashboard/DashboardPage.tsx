@@ -1,4 +1,5 @@
 import CategoryOutlinedIcon from '@mui/icons-material/CategoryOutlined';
+import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
 import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
 import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
@@ -37,6 +38,20 @@ interface QuickLink {
 }
 
 const quickLinks: QuickLink[] = [
+  {
+    titleKey: 'purchases',
+    descriptionKey: 'purchasesDescription',
+    path: '/procurement/purchases',
+    icon: ReceiptLongOutlinedIcon,
+    permission: 'purchases.view',
+  },
+  {
+    titleKey: 'suppliers',
+    descriptionKey: 'suppliersDescription',
+    path: '/procurement/suppliers',
+    icon: BusinessOutlinedIcon,
+    permission: 'suppliers.view',
+  },
   {
     titleKey: 'inventory',
     descriptionKey: 'inventoryDescription',
@@ -106,7 +121,8 @@ export default function DashboardPage() {
   const readiness = [
     { titleKey: 'authentication', descriptionKey: 'authenticationReady' },
     { titleKey: 'permissions', descriptionKey: 'permissionsReady' },
-    { titleKey: 'catalogModule', descriptionKey: 'catalogNextStep', next: true },
+    { titleKey: 'procurementModule', descriptionKey: 'procurementReady' },
+    { titleKey: 'ordersModule', descriptionKey: 'ordersNextStep', next: true },
   ];
 
   return (
@@ -267,7 +283,7 @@ export default function DashboardPage() {
           </Typography>
           <Grid container spacing={2}>
             {readiness.map(({ titleKey, descriptionKey, next }) => (
-              <Grid key={titleKey} size={{ xs: 12, md: 4 }}>
+              <Grid key={titleKey} size={{ xs: 12, md: 6, xl: 3 }}>
                 <Box
                   sx={{
                     height: '100%',

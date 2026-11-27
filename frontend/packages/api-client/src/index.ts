@@ -675,6 +675,194 @@ export interface ProcurementSummary {
   outstanding_usd: string;
 }
 
+export type OrderStatus =
+  | 'new'
+  | 'accepted'
+  | 'picking'
+  | 'ready'
+  | 'out_for_delivery'
+  | 'delivered'
+  | 'rejected'
+  | 'cancelled'
+  | 'delivery_failed'
+  | 'partially_returned'
+  | 'returned';
+
+export interface DeliveryZone {
+  id: string;
+  name_ar: string;
+  name_en: string;
+  delivery_fee_syp: string;
+  minimum_order_syp: string | null;
+  free_delivery_threshold_syp: string | null;
+  sort_order: number;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DeliveryZoneWritePayload {
+  name_ar: string;
+  name_en: string;
+  delivery_fee_syp: string;
+  minimum_order_syp?: string | null;
+  free_delivery_threshold_syp?: string | null;
+  sort_order?: number;
+  is_active?: boolean;
+}
+
+export interface SalesExchangeRate {
+  id: string;
+  usd_to_syp: string;
+  effective_at: string;
+  is_active: boolean;
+  created_by_code: string | null;
+  created_at: string;
+}
+
+export interface CustomerAddress {
+  id: string;
+  delivery_zone_id: string;
+  delivery_zone_name_ar: string;
+  delivery_zone_name_en: string;
+  latitude: string;
+  longitude: string;
+  description: string;
+  floor_or_landmark: string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CustomerAddressWritePayload {
+  delivery_zone_id: string;
+  latitude: string;
+  longitude: string;
+  description: string;
+  floor_or_landmark?: string;
+}
+
+export interface Customer {
+  id: string;
+  full_name: string;
+  phone_number: string;
+  preferred_language: 'ar' | 'en';
+  marketing_notifications_enabled: boolean;
+  is_phone_verified: boolean;
+  is_active: boolean;
+  date_joined: string;
+  last_login: string | null;
+  address: CustomerAddress | null;
+  order_count: number;
+  total_spent_syp: string;
+  last_order_at: string | null;
+  created_at: string;
+}
+
+export interface OrderLine {
+  id: string;
+  variant_id: string;
+  requested_quantity: string;
+  reserved_quantity: string;
+  original_unit_price: string;
+  original_currency: ProductCurrency;
+  exchange_rate_usd_to_syp: string;
+  unit_price_syp: string;
+  line_total_syp: string;
+  product_name_ar: string;
+  product_name_en: string;
+  variant_name_ar: string;
+  variant_name_en: string;
+  category_name_ar: string;
+  category_name_en: string;
+  sku: string;
+  barcode: string;
+  unit: ProductUnit;
+  unit_value: string;
+  sale_type: ProductSaleType;
+  sort_order: number;
+}
+
+export interface OrderStatusEvent {
+  id: string;
+  from_status: OrderStatus | '';
+  to_status: OrderStatus;
+  reason: string;
+  actor_code: string | null;
+  created_at: string;
+}
+
+export interface CustomerOrder {
+  id: string;
+  order_number: string;
+  status: OrderStatus;
+  branch_id: string;
+  warehouse_id: string;
+  customer_id: string;
+  delivery_zone_id: string;
+  payment_method: 'cash_on_delivery';
+  exchange_rate_usd_to_syp: string;
+  subtotal_syp: string;
+  discount_syp: string;
+  delivery_fee_syp: string;
+  total_syp: string;
+  notes: string;
+  customer_name: string;
+  customer_phone: string;
+  delivery_zone_name_ar: string;
+  delivery_zone_name_en: string;
+  address_latitude: string;
+  address_longitude: string;
+  address_description: string;
+  address_floor_or_landmark: string;
+  accepted_by_code: string | null;
+  accepted_at: string | null;
+  rejected_by_code: string | null;
+  rejected_at: string | null;
+  rejection_reason: string;
+  cancelled_by_code: string | null;
+  cancelled_at: string | null;
+  cancellation_reason: string;
+  lines: OrderLine[];
+  status_events: OrderStatusEvent[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface OrderSummary {
+  new: number;
+  accepted: number;
+  active: number;
+  terminal: number;
+  today_orders: number;
+  today_total_syp: string;
+  reserved_lines: number;
+}
+
+export interface OrderListParams {
+  page?: number;
+  page_size?: number;
+  search?: string;
+  status?: OrderStatus;
+}
+
+export interface CustomerListParams {
+  page?: number;
+  page_size?: number;
+  search?: string;
+  is_active?: boolean;
+}
+
+export interface OrderCreatePayload {
+  branch_id: string;
+  warehouse_id: string;
+  customer_id: string;
+  idempotency_key: string;
+  notes?: string;
+  discount_syp?: string;
+  lines: Array<{ variant_id: string; quantity: string }>;
+}
+
 export interface PaginatedResponse<T> {
   count: number;
   next: string | null;
@@ -1263,6 +1451,135 @@ export const procurementApi = {
   getSummary: async (organizationId: string): Promise<ProcurementSummary> => {
     const response = await apiClient.get<ProcurementSummary>(
       organizationPath(organizationId, 'procurement/summary/'),
+    );
+    return response.data;
+  },
+};
+
+export const ordersApi = {
+  getOrders: async (
+    organizationId: string,
+    params: OrderListParams = {},
+  ): Promise<PaginatedResponse<CustomerOrder>> => {
+    const response = await apiClient.get<PaginatedResponse<CustomerOrder>>(
+      organizationPath(organizationId, 'orders/'),
+      { params },
+    );
+    return response.data;
+  },
+  getOrder: async (organizationId: string, orderId: string): Promise<CustomerOrder> => {
+    const response = await apiClient.get<CustomerOrder>(
+      organizationPath(organizationId, `orders/${orderId}/`),
+    );
+    return response.data;
+  },
+  createOrder: async (
+    organizationId: string,
+    payload: OrderCreatePayload,
+  ): Promise<CustomerOrder> => {
+    const response = await apiClient.post<CustomerOrder>(
+      organizationPath(organizationId, 'orders/'),
+      payload,
+    );
+    return response.data;
+  },
+  acceptOrder: async (organizationId: string, orderId: string): Promise<CustomerOrder> => {
+    const response = await apiClient.post<CustomerOrder>(
+      organizationPath(organizationId, `orders/${orderId}/accept/`),
+      {},
+    );
+    return response.data;
+  },
+  rejectOrder: async (
+    organizationId: string,
+    orderId: string,
+    reason: string,
+  ): Promise<CustomerOrder> => {
+    const response = await apiClient.post<CustomerOrder>(
+      organizationPath(organizationId, `orders/${orderId}/reject/`),
+      { reason },
+    );
+    return response.data;
+  },
+  cancelOrder: async (
+    organizationId: string,
+    orderId: string,
+    reason: string,
+  ): Promise<CustomerOrder> => {
+    const response = await apiClient.post<CustomerOrder>(
+      organizationPath(organizationId, `orders/${orderId}/cancel/`),
+      { reason },
+    );
+    return response.data;
+  },
+  getSummary: async (organizationId: string): Promise<OrderSummary> => {
+    const response = await apiClient.get<OrderSummary>(
+      organizationPath(organizationId, 'orders/summary/'),
+    );
+    return response.data;
+  },
+  getCustomers: async (
+    organizationId: string,
+    params: CustomerListParams = {},
+  ): Promise<PaginatedResponse<Customer>> => {
+    const response = await apiClient.get<PaginatedResponse<Customer>>(
+      organizationPath(organizationId, 'orders/customers/'),
+      { params },
+    );
+    return response.data;
+  },
+  updateCustomerAddress: async (
+    organizationId: string,
+    customerId: string,
+    payload: CustomerAddressWritePayload,
+  ): Promise<CustomerAddress> => {
+    const response = await apiClient.put<CustomerAddress>(
+      organizationPath(organizationId, `orders/customers/${customerId}/address/`),
+      payload,
+    );
+    return response.data;
+  },
+  getZones: async (
+    organizationId: string,
+    params: { page?: number; page_size?: number; search?: string; is_active?: boolean } = {},
+  ): Promise<PaginatedResponse<DeliveryZone>> => {
+    const response = await apiClient.get<PaginatedResponse<DeliveryZone>>(
+      organizationPath(organizationId, 'orders/zones/'),
+      { params },
+    );
+    return response.data;
+  },
+  createZone: async (
+    organizationId: string,
+    payload: DeliveryZoneWritePayload,
+  ): Promise<DeliveryZone> => {
+    const response = await apiClient.post<DeliveryZone>(
+      organizationPath(organizationId, 'orders/zones/'),
+      payload,
+    );
+    return response.data;
+  },
+  updateZone: async (
+    organizationId: string,
+    zoneId: string,
+    payload: Partial<DeliveryZoneWritePayload>,
+  ): Promise<DeliveryZone> => {
+    const response = await apiClient.patch<DeliveryZone>(
+      organizationPath(organizationId, `orders/zones/${zoneId}/`),
+      payload,
+    );
+    return response.data;
+  },
+  getExchangeRate: async (organizationId: string): Promise<SalesExchangeRate | null> => {
+    const response = await apiClient.get<SalesExchangeRate | null>(
+      organizationPath(organizationId, 'orders/exchange-rate/'),
+    );
+    return response.data;
+  },
+  setExchangeRate: async (organizationId: string, usdToSyp: string): Promise<SalesExchangeRate> => {
+    const response = await apiClient.put<SalesExchangeRate>(
+      organizationPath(organizationId, 'orders/exchange-rate/'),
+      { usd_to_syp: usdToSyp },
     );
     return response.data;
   },

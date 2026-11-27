@@ -21,6 +21,7 @@ void i18n
       'stockCounts',
       'suppliers',
       'purchases',
+      'orders',
     ],
     load: 'languageOnly',
     interpolation: { escapeValue: false },

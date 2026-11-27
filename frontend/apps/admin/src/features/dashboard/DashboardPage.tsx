@@ -40,6 +40,13 @@ interface QuickLink {
 
 const quickLinks: QuickLink[] = [
   {
+    titleKey: 'orders',
+    descriptionKey: 'ordersDescription',
+    path: '/orders',
+    icon: LocalMallOutlinedIcon,
+    permission: 'orders.view',
+  },
+  {
     titleKey: 'purchases',
     descriptionKey: 'purchasesDescription',
     path: '/procurement/purchases',
@@ -126,11 +133,11 @@ export default function DashboardPage() {
     { labelKey: 'cashCollected', icon: ReceiptLongOutlinedIcon, color: '#9B72CF' },
   ];
 
-  const readiness = [
+  const readiness: Array<{ titleKey: string; descriptionKey: string; next?: boolean }> = [
     { titleKey: 'authentication', descriptionKey: 'authenticationReady' },
     { titleKey: 'permissions', descriptionKey: 'permissionsReady' },
     { titleKey: 'procurementModule', descriptionKey: 'procurementReady' },
-    { titleKey: 'ordersModule', descriptionKey: 'ordersNextStep', next: true },
+    { titleKey: 'ordersModule', descriptionKey: 'ordersNextStep' },
   ];
 
   return (

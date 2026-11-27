@@ -10,6 +10,7 @@ import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
 import LightModeRoundedIcon from '@mui/icons-material/LightModeRounded';
 import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
+import LocalMallOutlinedIcon from '@mui/icons-material/LocalMallOutlined';
 import MenuRoundedIcon from '@mui/icons-material/MenuRounded';
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 import SellOutlinedIcon from '@mui/icons-material/SellOutlined';
@@ -57,7 +58,7 @@ interface NavItem {
   path: string;
   icon: ElementType<SvgIconProps>;
   permission?: string;
-  section: 'overview' | 'catalog' | 'procurement' | 'access' | 'system';
+  section: 'overview' | 'catalog' | 'procurement' | 'sales' | 'access' | 'system';
 }
 
 const navItems: NavItem[] = [
@@ -110,6 +111,13 @@ const navItems: NavItem[] = [
     icon: ReceiptLongOutlinedIcon,
     permission: 'purchases.view',
     section: 'procurement',
+  },
+  {
+    labelKey: 'orders',
+    path: '/orders',
+    icon: LocalMallOutlinedIcon,
+    permission: 'orders.view',
+    section: 'sales',
   },
   {
     labelKey: 'employees',

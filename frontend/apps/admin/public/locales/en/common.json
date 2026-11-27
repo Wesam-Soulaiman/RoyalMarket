@@ -71,6 +71,7 @@
   "stockCountsDescription": "Count physical stock and approve documented variances",
   "suppliersDescription": "Manage supplier contacts and outstanding balances",
   "purchasesDescription": "Record purchase invoices and receive goods into inventory",
+  "ordersDescription": "Track orders, reserved stock, customers, and delivery zones",
   "employeesDescription": "Employee accounts and status",
   "rolesDescription": "Custom roles and dynamic permissions",
   "systemReadiness": "System readiness",
@@ -82,7 +83,7 @@
   "procurementModule": "Inventory & procurement",
   "procurementReady": "Products, inventory, suppliers, and purchase receiving are operational.",
   "ordersModule": "Customer orders",
-  "ordersNextStep": "Customers, addresses, carts, orders, and stock reservations are the next implementation phase.",
+  "ordersNextStep": "Order intake, stock reservation, acceptance, rejection, and cancellation are now working.",
   "ready": "Ready",
   "nextStep": "Next"
 }

@@ -47,6 +47,7 @@ LOCAL_APPS = [
     "apps.catalog.apps.CatalogConfig",
     "apps.common.apps.CommonConfig",
     "apps.inventory.apps.InventoryConfig",
+    "apps.orders.apps.OrdersConfig",
     "apps.organizations.apps.OrganizationsConfig",
     "apps.procurement.apps.ProcurementConfig",
 ]
@@ -226,6 +227,11 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": "Backend API for RoyalMarket applications.",
     "ENUM_NAME_OVERRIDES": {
         "PreferredLanguageEnum": "apps.accounts.models.User.Language",
+        "ProductImageStatusEnum": "apps.catalog.models.ProductImage.Status",
+        "ProductCurrencyEnum": "apps.catalog.models.ProductVariant.Currency",
+        "StockCountStatusEnum": "apps.inventory.models.StockCountSession.Status",
+        "PurchaseInvoiceStatusEnum": "apps.procurement.models.PurchaseInvoice.Status",
+        "OrderStatusEnum": "apps.orders.models.Order.Status",
     },
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,

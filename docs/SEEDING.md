@@ -73,6 +73,16 @@ docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen 
 
 يشغّل `seed_procurement` بذور المخزون المطلوبة أولًا، ثم ينشئ البيانات المفقودة فقط. الفاتورة المستلمة تستخدم مفتاح استلام ثابتًا، لذلك لا تتكرر حركة `purchase_receipt` ولا تزداد الكمية مرة ثانية عند إعادة تشغيل الأمر. لا يغيّر الأمر فواتير أو موردين موجودين ولا يستبدل تعديلات الموظفين.
 
+## العملاء والطلبات التجريبية
+
+لإنشاء منطقة توصيل وسعر صرف وعميل بعنوان وطلب جديد محجوز المخزون:
+
+```powershell
+docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_orders --organization-slug=royal-market
+```
+
+يشغّل `seed_orders` بذور المخزون أولًا، ثم ينشئ البيانات التجريبية ذات المعرفات الثابتة فقط. مفتاح إنشاء الطلب ثابت، ولذلك لا يتكرر الطلب ولا حركات `reservation` عند إعادة تشغيل الأمر. لا يخصم الطلب الجديد من الكمية الفعلية؛ بل يزيد الكمية المحجوزة ويخفض المتاح للبيع حتى رفض الطلب أو إلغائه أو اعتماده كبيع في مرحلة التجهيز.
+
 لإضافة صورة تجريبية مولدة محليًا لكل منتج دون استبدال أي صورة موجودة:
 
 ```powershell
@@ -115,4 +125,7 @@ docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen 
 
 # الموردون وفواتير الشراء وحركة الاستلام التجريبية
 docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_procurement --organization-slug=royal-market
+
+# منطقة التوصيل وسعر الصرف والعميل والطلب المحجوز التجريبي
+docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_orders --organization-slug=royal-market
 ```

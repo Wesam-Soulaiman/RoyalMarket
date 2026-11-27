@@ -764,10 +764,40 @@ export interface OrderLine {
   variant_id: string;
   requested_quantity: string;
   reserved_quantity: string;
+  fulfilled_quantity: string | null;
   original_unit_price: string;
   original_currency: ProductCurrency;
   exchange_rate_usd_to_syp: string;
   unit_price_syp: string;
+  line_total_syp: string;
+  final_line_total_syp: string | null;
+  adjustment_reason: string;
+  is_removed: boolean;
+  reviewed_by_code: string | null;
+  reviewed_at: string | null;
+  product_name_ar: string;
+  product_name_en: string;
+  variant_name_ar: string;
+  variant_name_en: string;
+  category_name_ar: string;
+  category_name_en: string;
+  sku: string;
+  barcode: string;
+  unit: ProductUnit;
+  unit_value: string;
+  sale_type: ProductSaleType;
+  sort_order: number;
+}
+
+export interface InvoiceLine {
+  id: string;
+  variant_id: string;
+  quantity: string;
+  original_unit_price: string;
+  original_currency: ProductCurrency;
+  exchange_rate_usd_to_syp: string;
+  unit_price_syp: string;
+  discount_syp: string;
   line_total_syp: string;
   product_name_ar: string;
   product_name_en: string;
@@ -781,6 +811,29 @@ export interface OrderLine {
   unit_value: string;
   sale_type: ProductSaleType;
   sort_order: number;
+}
+
+export interface OrderInvoice {
+  id: string;
+  invoice_number: string;
+  status: 'issued' | 'partially_refunded' | 'refunded';
+  payment_method: 'cash_on_delivery';
+  exchange_rate_usd_to_syp: string;
+  subtotal_syp: string;
+  discount_syp: string;
+  delivery_fee_syp: string;
+  total_syp: string;
+  customer_name: string;
+  customer_phone: string;
+  delivery_zone_name_ar: string;
+  delivery_zone_name_en: string;
+  address_latitude: string;
+  address_longitude: string;
+  address_description: string;
+  address_floor_or_landmark: string;
+  issued_by_code: string;
+  issued_at: string;
+  lines: InvoiceLine[];
 }
 
 export interface OrderStatusEvent {
@@ -806,6 +859,17 @@ export interface CustomerOrder {
   discount_syp: string;
   delivery_fee_syp: string;
   total_syp: string;
+  delivery_zone_fee_syp: string;
+  delivery_zone_free_threshold_syp: string | null;
+  final_subtotal_syp: string | null;
+  final_discount_syp: string | null;
+  final_delivery_fee_syp: string | null;
+  final_total_syp: string | null;
+  prepared_subtotal_syp: string;
+  prepared_discount_syp: string;
+  prepared_delivery_fee_syp: string;
+  prepared_total_syp: string;
+  reviewed_line_count: number;
   notes: string;
   customer_name: string;
   customer_phone: string;
@@ -817,6 +881,10 @@ export interface CustomerOrder {
   address_floor_or_landmark: string;
   accepted_by_code: string | null;
   accepted_at: string | null;
+  picking_by_code: string | null;
+  picking_at: string | null;
+  ready_by_code: string | null;
+  ready_at: string | null;
   rejected_by_code: string | null;
   rejected_at: string | null;
   rejection_reason: string;
@@ -825,6 +893,7 @@ export interface CustomerOrder {
   cancellation_reason: string;
   lines: OrderLine[];
   status_events: OrderStatusEvent[];
+  invoice: OrderInvoice | null;
   created_at: string;
   updated_at: string;
 }
@@ -861,6 +930,10 @@ export interface OrderCreatePayload {
   notes?: string;
   discount_syp?: string;
   lines: Array<{ variant_id: string; quantity: string }>;
+}
+
+export interface OrderLineReviewPayload {
+  lines: Array<{ line_id: string; fulfilled_quantity: string; reason?: string }>;
 }
 
 export interface PaginatedResponse<T> {
@@ -1490,6 +1563,41 @@ export const ordersApi = {
     );
     return response.data;
   },
+  startPicking: async (organizationId: string, orderId: string): Promise<CustomerOrder> => {
+    const response = await apiClient.post<CustomerOrder>(
+      organizationPath(organizationId, `orders/${orderId}/start-picking/`),
+      {},
+    );
+    return response.data;
+  },
+  reviewLines: async (
+    organizationId: string,
+    orderId: string,
+    payload: OrderLineReviewPayload,
+  ): Promise<CustomerOrder> => {
+    const response = await apiClient.patch<CustomerOrder>(
+      organizationPath(organizationId, `orders/${orderId}/lines/`),
+      payload,
+    );
+    return response.data;
+  },
+  markReady: async (organizationId: string, orderId: string): Promise<CustomerOrder> => {
+    const response = await apiClient.post<CustomerOrder>(
+      organizationPath(organizationId, `orders/${orderId}/ready/`),
+      { confirm: true },
+    );
+    return response.data;
+  },
+  getPickingReportUrl: (organizationId: string, orderId: string, language: 'ar' | 'en'): string =>
+    `${baseURL.replace(/\/$/, '')}${organizationPath(
+      organizationId,
+      `orders/${orderId}/picking-report/?lang=${language}`,
+    )}`,
+  getInvoiceReportUrl: (organizationId: string, orderId: string, language: 'ar' | 'en'): string =>
+    `${baseURL.replace(/\/$/, '')}${organizationPath(
+      organizationId,
+      `orders/${orderId}/invoice/?lang=${language}`,
+    )}`,
   rejectOrder: async (
     organizationId: string,
     orderId: string,

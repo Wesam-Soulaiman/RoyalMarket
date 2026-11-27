@@ -11,10 +11,18 @@ from apps.accounts.models import CustomerProfile, EmployeeProfile
 from apps.audit.services import AuditContext, record_audit_event
 from apps.catalog.models import ProductVariant
 from apps.inventory.models import InventoryBalance
-from apps.inventory.services import ensure_variant_balances, release_stock, reserve_stock
+from apps.inventory.services import (
+    commit_reserved_sale,
+    ensure_variant_balances,
+    release_stock,
+    reserve_stock,
+)
 from apps.orders.models import (
     CustomerAddress,
     DeliveryZone,
+    Invoice,
+    InvoiceLine,
+    InvoiceSequence,
     Order,
     OrderLine,
     OrderSequence,
@@ -32,6 +40,13 @@ QUANTITY_STEP = Decimal("0.001")
 class OrderLineInput:
     variant_id: UUID
     quantity: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class OrderLineReviewInput:
+    line_id: UUID
+    fulfilled_quantity: Decimal
+    reason: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,6 +111,10 @@ def _order_values(order: Order) -> dict[str, object]:
         "discount_syp": order.discount_syp,
         "delivery_fee_syp": order.delivery_fee_syp,
         "total_syp": order.total_syp,
+        "final_subtotal_syp": order.final_subtotal_syp,
+        "final_discount_syp": order.final_discount_syp,
+        "final_delivery_fee_syp": order.final_delivery_fee_syp,
+        "final_total_syp": order.final_total_syp,
     }
 
 
@@ -543,6 +562,8 @@ def create_order(
         discount_syp=normalized_discount,
         delivery_fee_syp=delivery_fee,
         total_syp=total,
+        delivery_zone_fee_syp=zone.delivery_fee_syp,
+        delivery_zone_free_threshold_syp=zone.free_delivery_threshold_syp,
         notes=notes,
         customer_name=customer.user.full_name.strip() or customer.user.phone_number,
         customer_phone=customer.user.phone_number,
@@ -645,6 +666,372 @@ def accept_order(
         context=audit_context,
     )
     return locked
+
+
+@transaction.atomic
+def start_order_picking(
+    order: Order,
+    *,
+    performed_by: EmployeeProfile,
+    audit_context: AuditContext | None = None,
+) -> Order:
+    locked = Order.objects.select_for_update().select_related("organization").get(pk=order.pk)
+    _validate_actor(locked.organization, performed_by)
+    if locked.status == Order.Status.PICKING:
+        return locked
+    if locked.status != Order.Status.ACCEPTED:
+        raise ValidationError({"status": "Only an accepted order can start picking."})
+    old_values = _order_values(locked)
+    previous_status = locked.status
+    locked.status = Order.Status.PICKING
+    locked.picking_by = performed_by
+    locked.picking_at = timezone.now()
+    locked.full_clean()
+    locked.save(update_fields=("status", "picking_by", "picking_at", "updated_at"))
+    _create_status_event(
+        locked,
+        from_status=previous_status,
+        to_status=locked.status,
+        actor=performed_by,
+    )
+    record_audit_event(
+        organization=locked.organization,
+        actor=performed_by,
+        action="orders.order.picking_started",
+        resource_type="orders.order",
+        resource_id=locked.id,
+        old_values=old_values,
+        new_values=_order_values(locked),
+        context=audit_context,
+    )
+    return locked
+
+
+@transaction.atomic
+def review_order_lines(
+    order: Order,
+    *,
+    lines: Iterable[OrderLineReviewInput],
+    performed_by: EmployeeProfile,
+    audit_context: AuditContext | None = None,
+) -> Order:
+    locked = (
+        Order.objects.select_for_update()
+        .select_related("organization", "warehouse")
+        .get(pk=order.pk)
+    )
+    _validate_actor(locked.organization, performed_by)
+    if locked.status != Order.Status.PICKING:
+        raise ValidationError({"status": "Only an order being picked can be reviewed."})
+    inputs = list(lines)
+    if not inputs:
+        raise ValidationError({"lines": "Submit at least one order line."})
+    line_ids = [item.line_id for item in inputs]
+    if len(line_ids) != len(set(line_ids)):
+        raise ValidationError({"lines": "An order line cannot appear more than once."})
+    locked_lines = {
+        line.id: line
+        for line in OrderLine.objects.select_for_update()
+        .filter(order=locked, id__in=line_ids)
+        .order_by("variant_id", "id")
+    }
+    if len(locked_lines) != len(inputs):
+        raise ValidationError({"lines": "One or more lines do not belong to this order."})
+    balances = {
+        balance.variant_id: balance
+        for balance in InventoryBalance.objects.select_for_update()
+        .filter(
+            organization=locked.organization,
+            warehouse=locked.warehouse,
+            variant_id__in=[line.variant_id for line in locked_lines.values()],
+        )
+        .order_by("id")
+    }
+    if len(balances) != len({line.variant_id for line in locked_lines.values()}):
+        raise ValidationError({"inventory": "Inventory balance is missing for one or more lines."})
+
+    changes: list[dict[str, object]] = []
+    reviewed_at = timezone.now()
+    for item in inputs:
+        line = locked_lines[item.line_id]
+        quantity = _decimal(
+            item.fulfilled_quantity,
+            field="fulfilled_quantity",
+            step=QUANTITY_STEP,
+        )
+        reason = item.reason.strip()
+        if quantity != line.requested_quantity and not reason:
+            raise ValidationError(
+                {"reason": f"A reason is required when quantity changes for line {line.id}."}
+            )
+        final_line_total = (line.unit_price_syp * quantity).quantize(
+            MONEY_STEP,
+            rounding=ROUND_HALF_UP,
+        )
+        if (
+            line.fulfilled_quantity == quantity
+            and line.final_line_total_syp == final_line_total
+            and line.adjustment_reason == reason
+        ):
+            continue
+        balance = balances[line.variant_id]
+        delta = quantity - line.reserved_quantity
+        if delta > 0:
+            reserve_stock(
+                balance,
+                quantity=delta,
+                reason=f"Order {locked.order_number} picking quantity increased",
+                performed_by=performed_by,
+                reference_type="orders.order",
+                reference_id=str(locked.id),
+                audit_context=audit_context,
+            )
+        elif delta < 0:
+            release_stock(
+                balance,
+                quantity=-delta,
+                reason=f"Order {locked.order_number} picking quantity reduced",
+                performed_by=performed_by,
+                reference_type="orders.order",
+                reference_id=str(locked.id),
+                audit_context=audit_context,
+            )
+        changes.append(
+            {
+                "line_id": str(line.id),
+                "requested_quantity": line.requested_quantity,
+                "previous_reserved_quantity": line.reserved_quantity,
+                "fulfilled_quantity": quantity,
+                "reason": reason,
+            }
+        )
+        line.reserved_quantity = quantity
+        line.fulfilled_quantity = quantity
+        line.final_line_total_syp = final_line_total
+        line.adjustment_reason = reason
+        line.is_removed = quantity == 0
+        line.reviewed_by = performed_by
+        line.reviewed_at = reviewed_at
+        line.full_clean()
+        line.save(
+            update_fields=(
+                "reserved_quantity",
+                "fulfilled_quantity",
+                "final_line_total_syp",
+                "adjustment_reason",
+                "is_removed",
+                "reviewed_by",
+                "reviewed_at",
+                "updated_at",
+            )
+        )
+    if changes:
+        record_audit_event(
+            organization=locked.organization,
+            actor=performed_by,
+            action="orders.order.lines_reviewed",
+            resource_type="orders.order",
+            resource_id=locked.id,
+            metadata={"changes": changes},
+            context=audit_context,
+        )
+    return locked
+
+
+def _prepared_amounts(
+    order: Order,
+    lines: Iterable[OrderLine],
+) -> tuple[Decimal, Decimal, Decimal, Decimal]:
+    subtotal = sum(
+        (line.final_line_total_syp or Decimal("0.00") for line in lines),
+        Decimal("0.00"),
+    )
+    discount = min(order.discount_syp, subtotal)
+    delivery_fee = order.delivery_zone_fee_syp
+    if (
+        order.delivery_zone_free_threshold_syp is not None
+        and subtotal >= order.delivery_zone_free_threshold_syp
+    ):
+        delivery_fee = Decimal("0.00")
+    total = subtotal - discount + delivery_fee
+    return subtotal, discount, delivery_fee, total
+
+
+def _next_invoice_number(organization: Organization) -> str:
+    sequence, _created = InvoiceSequence.objects.get_or_create(
+        organization=organization,
+        defaults={"next_number": 1},
+    )
+    sequence = InvoiceSequence.objects.select_for_update().get(pk=sequence.pk)
+    number = sequence.next_number
+    sequence.next_number += 1
+    sequence.full_clean()
+    sequence.save(update_fields=("next_number", "updated_at"))
+    return f"INV-{number:08d}"
+
+
+@transaction.atomic
+def mark_order_ready(
+    order: Order,
+    *,
+    performed_by: EmployeeProfile,
+    audit_context: AuditContext | None = None,
+) -> tuple[Order, Invoice]:
+    locked = (
+        Order.objects.select_for_update()
+        .select_related("organization", "warehouse")
+        .get(pk=order.pk)
+    )
+    _validate_actor(locked.organization, performed_by)
+    locked_organization = Organization.objects.select_for_update().get(pk=locked.organization_id)
+    if locked.status in {
+        Order.Status.READY,
+        Order.Status.OUT_FOR_DELIVERY,
+        Order.Status.DELIVERED,
+    }:
+        invoice = Invoice.objects.filter(order=locked).first()
+        if invoice is None:
+            raise ValidationError({"invoice": "The ready order is missing its invoice."})
+        return locked, invoice
+    if locked.status != Order.Status.PICKING:
+        raise ValidationError({"status": "Only an order being picked can be marked ready."})
+    lines = list(
+        OrderLine.objects.select_for_update()
+        .filter(order=locked)
+        .order_by("category_sort_order", "product_sort_order", "sort_order", "id")
+    )
+    if not lines or any(line.fulfilled_quantity is None for line in lines):
+        raise ValidationError({"lines": "Review every order line before marking it ready."})
+    active_lines = [line for line in lines if not line.is_removed]
+    if not active_lines:
+        raise ValidationError({"lines": "At least one product must remain in the order."})
+    for line in lines:
+        expected = line.fulfilled_quantity or Decimal("0.000")
+        if line.reserved_quantity != expected:
+            raise ValidationError({"lines": "Reviewed and reserved quantities are inconsistent."})
+    balances = {
+        balance.variant_id: balance
+        for balance in InventoryBalance.objects.select_for_update()
+        .filter(
+            organization=locked.organization,
+            warehouse=locked.warehouse,
+            variant_id__in=[line.variant_id for line in active_lines],
+        )
+        .order_by("id")
+    }
+    if len(balances) != len({line.variant_id for line in active_lines}):
+        raise ValidationError({"inventory": "Inventory balance is missing for one or more lines."})
+    for line in active_lines:
+        quantity = line.fulfilled_quantity or Decimal("0.000")
+        commit_reserved_sale(
+            balances[line.variant_id],
+            quantity=quantity,
+            reason=f"Order {locked.order_number} prepared",
+            performed_by=performed_by,
+            reference_type="orders.order",
+            reference_id=str(locked.id),
+            audit_context=audit_context,
+        )
+        line.reserved_quantity = Decimal("0.000")
+        line.full_clean()
+        line.save(update_fields=("reserved_quantity", "updated_at"))
+
+    subtotal, discount, delivery_fee, total = _prepared_amounts(locked, lines)
+    previous_status = locked.status
+    old_values = _order_values(locked)
+    issued_at = timezone.now()
+    locked.status = Order.Status.READY
+    locked.final_subtotal_syp = subtotal
+    locked.final_discount_syp = discount
+    locked.final_delivery_fee_syp = delivery_fee
+    locked.final_total_syp = total
+    locked.ready_by = performed_by
+    locked.ready_at = issued_at
+    locked.full_clean()
+    locked.save(
+        update_fields=(
+            "status",
+            "final_subtotal_syp",
+            "final_discount_syp",
+            "final_delivery_fee_syp",
+            "final_total_syp",
+            "ready_by",
+            "ready_at",
+            "updated_at",
+        )
+    )
+    invoice = Invoice(
+        organization=locked.organization,
+        order=locked,
+        invoice_number=_next_invoice_number(locked_organization),
+        payment_method=locked.payment_method,
+        exchange_rate_usd_to_syp=locked.exchange_rate_usd_to_syp,
+        subtotal_syp=subtotal,
+        discount_syp=discount,
+        delivery_fee_syp=delivery_fee,
+        total_syp=total,
+        customer_name=locked.customer_name,
+        customer_phone=locked.customer_phone,
+        delivery_zone_name_ar=locked.delivery_zone_name_ar,
+        delivery_zone_name_en=locked.delivery_zone_name_en,
+        address_latitude=locked.address_latitude,
+        address_longitude=locked.address_longitude,
+        address_description=locked.address_description,
+        address_floor_or_landmark=locked.address_floor_or_landmark,
+        issued_by=performed_by,
+        issued_at=issued_at,
+    )
+    invoice.full_clean()
+    invoice.save(force_insert=True)
+    for line in active_lines:
+        invoice_quantity = line.fulfilled_quantity
+        line_total = line.final_line_total_syp
+        if invoice_quantity is None or line_total is None:
+            raise ValidationError({"lines": "An active line has not been reviewed."})
+        invoice_line = InvoiceLine(
+            organization=locked.organization,
+            invoice=invoice,
+            order_line=line,
+            variant=line.variant,
+            quantity=invoice_quantity,
+            original_unit_price=line.original_unit_price,
+            original_currency=line.original_currency,
+            exchange_rate_usd_to_syp=line.exchange_rate_usd_to_syp,
+            unit_price_syp=line.unit_price_syp,
+            line_total_syp=line_total,
+            product_name_ar=line.product_name_ar,
+            product_name_en=line.product_name_en,
+            variant_name_ar=line.variant_name_ar,
+            variant_name_en=line.variant_name_en,
+            category_name_ar=line.category_name_ar,
+            category_name_en=line.category_name_en,
+            sku=line.sku,
+            barcode=line.barcode,
+            unit=line.unit,
+            unit_value=line.unit_value,
+            sale_type=line.sale_type,
+            sort_order=line.sort_order,
+        )
+        invoice_line.full_clean()
+        invoice_line.save(force_insert=True)
+    _create_status_event(
+        locked,
+        from_status=previous_status,
+        to_status=locked.status,
+        actor=performed_by,
+    )
+    record_audit_event(
+        organization=locked.organization,
+        actor=performed_by,
+        action="orders.order.ready",
+        resource_type="orders.order",
+        resource_id=locked.id,
+        old_values=old_values,
+        new_values=_order_values(locked),
+        metadata={"invoice_id": str(invoice.id), "invoice_number": invoice.invoice_number},
+        context=audit_context,
+    )
+    return locked, invoice
 
 
 def _release_order_reservations(
@@ -770,7 +1157,7 @@ def cancel_order(
     _validate_actor(locked.organization, performed_by)
     if locked.status == Order.Status.CANCELLED:
         return locked
-    if locked.status not in {Order.Status.NEW, Order.Status.ACCEPTED}:
+    if locked.status not in {Order.Status.NEW, Order.Status.ACCEPTED, Order.Status.PICKING}:
         raise ValidationError({"status": "This order can no longer be cancelled."})
     normalized_reason = reason.strip()
     if not normalized_reason:

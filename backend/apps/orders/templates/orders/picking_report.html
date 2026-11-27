@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="{{ language }}" dir="{% if rtl %}rtl{% else %}ltr{% endif %}">
+<head>
+  <meta charset="utf-8">
+  <title>{% if rtl %}ورقة تجهيز{% else %}Picking sheet{% endif %} {{ order.order_number }}</title>
+  <style>
+    @page { size: A4; margin: 12mm; }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: #18221c; font: 13px Arial, sans-serif; }
+    header { display: flex; justify-content: space-between; align-items: start; border-bottom: 3px solid #18794e; padding-bottom: 12px; }
+    h1 { margin: 0 0 6px; font-size: 24px; }
+    .muted { color: #607067; }
+    .meta { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 24px; margin: 18px 0; }
+    .box { background: #f3f7f4; border: 1px solid #dce7df; border-radius: 8px; padding: 10px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border: 1px solid #d9e1dc; padding: 8px; text-align: start; vertical-align: middle; }
+    th { background: #eaf4ed; font-weight: 700; }
+    .check { width: 22px; height: 22px; border: 2px solid #344a3c; display: inline-block; }
+    .notes { margin-top: 18px; min-height: 60px; }
+    .actions { margin: 14px 0; text-align: end; }
+    button { border: 0; border-radius: 7px; padding: 9px 16px; color: #fff; background: #18794e; cursor: pointer; }
+    @media print { .actions { display: none; } }
+  </style>
+</head>
+<body>
+  <div class="actions"><button onclick="window.print()">{% if rtl %}طباعة{% else %}Print{% endif %}</button></div>
+  <header>
+    <div>
+      <h1>{% if rtl %}ورقة تجهيز الطلب{% else %}Order picking sheet{% endif %}</h1>
+      <strong>{{ order.order_number }}</strong>
+    </div>
+    <div class="muted">{{ order.created_at|date:"Y-m-d H:i" }}</div>
+  </header>
+  <section class="meta">
+    <div class="box"><strong>{% if rtl %}الزبون{% else %}Customer{% endif %}:</strong> {{ order.customer_name }} — {{ order.customer_phone }}</div>
+    <div class="box"><strong>{% if rtl %}المنطقة{% else %}Zone{% endif %}:</strong> {% if rtl %}{{ order.delivery_zone_name_ar }}{% else %}{{ order.delivery_zone_name_en }}{% endif %}</div>
+    <div class="box"><strong>{% if rtl %}العنوان{% else %}Address{% endif %}:</strong> {{ order.address_description }} {% if order.address_floor_or_landmark %}— {{ order.address_floor_or_landmark }}{% endif %}</div>
+    <div class="box"><strong>{% if rtl %}الإحداثيات{% else %}Coordinates{% endif %}:</strong> {{ order.address_latitude }}, {{ order.address_longitude }}</div>
+  </section>
+  <table>
+    <thead><tr>
+      <th>#</th><th>{% if rtl %}المنتج{% else %}Product{% endif %}</th>
+      <th>SKU / {% if rtl %}باركود{% else %}Barcode{% endif %}</th>
+      <th>{% if rtl %}المطلوب{% else %}Requested{% endif %}</th>
+      <th>{% if rtl %}الفعلي{% else %}Actual{% endif %}</th>
+      <th>{% if rtl %}تم{% else %}Done{% endif %}</th>
+    </tr></thead>
+    <tbody>
+    {% for line in order.lines.all %}
+      <tr>
+        <td>{{ forloop.counter }}</td>
+        <td>{% if rtl %}{{ line.product_name_ar }} — {{ line.variant_name_ar }}{% else %}{{ line.product_name_en }} — {{ line.variant_name_en }}{% endif %}<br><span class="muted">{{ line.unit_value }} {{ line.unit }}</span></td>
+        <td>{{ line.sku }}<br>{{ line.barcode }}</td>
+        <td>{{ line.requested_quantity }}</td>
+        <td>{% if line.fulfilled_quantity != None %}{{ line.fulfilled_quantity }}{% else %}________{% endif %}</td>
+        <td><span class="check"></span></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <div class="box notes"><strong>{% if rtl %}ملاحظات الطلب{% else %}Order notes{% endif %}:</strong> {{ order.notes|default:"—" }}</div>
+</body>
+</html>

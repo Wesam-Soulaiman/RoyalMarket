@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="{{ language }}" dir="{% if rtl %}rtl{% else %}ltr{% endif %}">
+<head>
+  <meta charset="utf-8">
+  <title>{% if rtl %}فاتورة{% else %}Invoice{% endif %} {{ invoice.invoice_number }}</title>
+  <style>
+    @page { size: A4; margin: 12mm; }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: #18221c; font: 13px Arial, sans-serif; }
+    header { display: flex; justify-content: space-between; border-bottom: 3px solid #18794e; padding-bottom: 12px; }
+    h1 { margin: 0 0 6px; font-size: 25px; }
+    .muted { color: #607067; }
+    .meta { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 24px; margin: 18px 0; }
+    .box { background: #f3f7f4; border: 1px solid #dce7df; border-radius: 8px; padding: 10px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border: 1px solid #d9e1dc; padding: 8px; text-align: start; }
+    th { background: #eaf4ed; }
+    .totals { width: 330px; margin-top: 16px; margin-inline-start: auto; }
+    .totals div { display: flex; justify-content: space-between; padding: 7px 4px; border-bottom: 1px solid #dce7df; }
+    .grand { font-size: 17px; font-weight: 700; color: #12633e; }
+    .actions { margin: 14px 0; text-align: end; }
+    button { border: 0; border-radius: 7px; padding: 9px 16px; color: #fff; background: #18794e; cursor: pointer; }
+    footer { margin-top: 30px; text-align: center; color: #607067; }
+    @media print { .actions { display: none; } }
+  </style>
+</head>
+<body>
+  <div class="actions"><button onclick="window.print()">{% if rtl %}طباعة الفاتورة{% else %}Print invoice{% endif %}</button></div>
+  <header>
+    <div><h1>{% if rtl %}فاتورة مبيعات{% else %}Sales invoice{% endif %}</h1><strong>{{ invoice.invoice_number }}</strong></div>
+    <div class="muted">{{ invoice.issued_at|date:"Y-m-d H:i" }}<br>{{ order.order_number }}</div>
+  </header>
+  <section class="meta">
+    <div class="box"><strong>{% if rtl %}الزبون{% else %}Customer{% endif %}:</strong> {{ invoice.customer_name }} — {{ invoice.customer_phone }}</div>
+    <div class="box"><strong>{% if rtl %}طريقة الدفع{% else %}Payment{% endif %}:</strong> {% if rtl %}نقدًا عند الاستلام{% else %}Cash on delivery{% endif %}</div>
+    <div class="box"><strong>{% if rtl %}العنوان{% else %}Address{% endif %}:</strong> {{ invoice.address_description }} {% if invoice.address_floor_or_landmark %}— {{ invoice.address_floor_or_landmark }}{% endif %}</div>
+    <div class="box"><strong>{% if rtl %}سعر الصرف{% else %}USD rate{% endif %}:</strong> {{ invoice.exchange_rate_usd_to_syp }} SYP</div>
+  </section>
+  <table>
+    <thead><tr><th>#</th><th>{% if rtl %}المنتج{% else %}Product{% endif %}</th><th>{% if rtl %}الكمية{% else %}Qty{% endif %}</th><th>{% if rtl %}سعر الوحدة{% else %}Unit price{% endif %}</th><th>{% if rtl %}الإجمالي{% else %}Total{% endif %}</th></tr></thead>
+    <tbody>{% for line in invoice.lines.all %}<tr>
+      <td>{{ forloop.counter }}</td>
+      <td>{% if rtl %}{{ line.product_name_ar }} — {{ line.variant_name_ar }}{% else %}{{ line.product_name_en }} — {{ line.variant_name_en }}{% endif %}<br><span class="muted">{{ line.sku }} / {{ line.barcode }}</span></td>
+      <td>{{ line.quantity }} {{ line.unit }}</td>
+      <td>{{ line.unit_price_syp }} SYP <span class="muted">({{ line.original_unit_price }} {{ line.original_currency }})</span></td>
+      <td>{{ line.line_total_syp }} SYP</td>
+    </tr>{% endfor %}</tbody>
+  </table>
+  <div class="totals">
+    <div><span>{% if rtl %}المجموع{% else %}Subtotal{% endif %}</span><strong>{{ invoice.subtotal_syp }} SYP</strong></div>
+    <div><span>{% if rtl %}الحسم{% else %}Discount{% endif %}</span><strong>{{ invoice.discount_syp }} SYP</strong></div>
+    <div><span>{% if rtl %}التوصيل{% else %}Delivery{% endif %}</span><strong>{{ invoice.delivery_fee_syp }} SYP</strong></div>
+    <div class="grand"><span>{% if rtl %}الإجمالي النهائي{% else %}Grand total{% endif %}</span><span>{{ invoice.total_syp }} SYP</span></div>
+  </div>
+  <footer>{% if rtl %}شكرًا لتسوقكم من رويال ماركت{% else %}Thank you for shopping at Royal Market{% endif %}</footer>
+</body>
+</html>

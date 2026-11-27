@@ -75,6 +75,25 @@
     "cancel": "The order was cancelled and its stock was released."
   },
   "actionError": "The order could not be updated.",
+  "picking": {
+    "start": "Start picking",
+    "open": "Open picking",
+    "started": "Order picking has started.",
+    "title": "Pick order {{number}}",
+    "description": "Enter the actual prepared quantity for every item. A reason is required when a quantity changes or an item is removed.",
+    "requested": "Requested",
+    "actual": "Actual quantity / weight",
+    "changeReason": "Change reason",
+    "invalid": "Enter a valid non-negative quantity for every item.",
+    "reasonRequired": "A reason is required for each changed or removed item.",
+    "saved": "Prepared quantities were saved and reservations were updated.",
+    "saveReview": "Save review",
+    "markReady": "Mark ready and issue invoice",
+    "readySuccess": "The order is ready, stock was deducted, and the invoice was issued.",
+    "readyMessage": "This order is ready and its invoice has been issued.",
+    "printSheet": "Print picking sheet",
+    "printInvoice": "Print invoice"
+  },
   "customers": {
     "searchPlaceholder": "Search customers by name or phone",
     "loadError": "Customers could not be loaded.",

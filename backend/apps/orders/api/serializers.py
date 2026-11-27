@@ -7,6 +7,8 @@ from apps.accounts.models import CustomerProfile
 from apps.orders.models import (
     CustomerAddress,
     DeliveryZone,
+    Invoice,
+    InvoiceLine,
     Order,
     OrderLine,
     OrderStatusEvent,
@@ -161,6 +163,11 @@ class CustomerSerializer(serializers.ModelSerializer[CustomerProfile]):
 
 class OrderLineSerializer(serializers.ModelSerializer[OrderLine]):
     variant_id = serializers.UUIDField(read_only=True)
+    reviewed_by_code = serializers.CharField(
+        source="reviewed_by.employee_code",
+        read_only=True,
+        allow_null=True,
+    )
 
     class Meta:
         model = OrderLine
@@ -169,10 +176,46 @@ class OrderLineSerializer(serializers.ModelSerializer[OrderLine]):
             "variant_id",
             "requested_quantity",
             "reserved_quantity",
+            "fulfilled_quantity",
             "original_unit_price",
             "original_currency",
             "exchange_rate_usd_to_syp",
             "unit_price_syp",
+            "line_total_syp",
+            "final_line_total_syp",
+            "adjustment_reason",
+            "is_removed",
+            "reviewed_by_code",
+            "reviewed_at",
+            "product_name_ar",
+            "product_name_en",
+            "variant_name_ar",
+            "variant_name_en",
+            "category_name_ar",
+            "category_name_en",
+            "sku",
+            "barcode",
+            "unit",
+            "unit_value",
+            "sale_type",
+            "sort_order",
+        )
+
+
+class InvoiceLineSerializer(serializers.ModelSerializer[InvoiceLine]):
+    variant_id = serializers.UUIDField(read_only=True)
+
+    class Meta:
+        model = InvoiceLine
+        fields = (
+            "id",
+            "variant_id",
+            "quantity",
+            "original_unit_price",
+            "original_currency",
+            "exchange_rate_usd_to_syp",
+            "unit_price_syp",
+            "discount_syp",
             "line_total_syp",
             "product_name_ar",
             "product_name_en",
@@ -186,6 +229,36 @@ class OrderLineSerializer(serializers.ModelSerializer[OrderLine]):
             "unit_value",
             "sale_type",
             "sort_order",
+        )
+
+
+class InvoiceSerializer(serializers.ModelSerializer[Invoice]):
+    issued_by_code = serializers.CharField(source="issued_by.employee_code", read_only=True)
+    lines = InvoiceLineSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = Invoice
+        fields = (
+            "id",
+            "invoice_number",
+            "status",
+            "payment_method",
+            "exchange_rate_usd_to_syp",
+            "subtotal_syp",
+            "discount_syp",
+            "delivery_fee_syp",
+            "total_syp",
+            "customer_name",
+            "customer_phone",
+            "delivery_zone_name_ar",
+            "delivery_zone_name_en",
+            "address_latitude",
+            "address_longitude",
+            "address_description",
+            "address_floor_or_landmark",
+            "issued_by_code",
+            "issued_at",
+            "lines",
         )
 
 
@@ -215,6 +288,12 @@ class OrderSerializer(serializers.ModelSerializer[Order]):
     delivery_zone_id = serializers.UUIDField(read_only=True)
     lines = OrderLineSerializer(many=True, read_only=True)
     status_events = OrderStatusEventSerializer(many=True, read_only=True)
+    invoice = InvoiceSerializer(read_only=True, allow_null=True)
+    prepared_subtotal_syp = serializers.SerializerMethodField()
+    prepared_discount_syp = serializers.SerializerMethodField()
+    prepared_delivery_fee_syp = serializers.SerializerMethodField()
+    prepared_total_syp = serializers.SerializerMethodField()
+    reviewed_line_count = serializers.SerializerMethodField()
     accepted_by_code = serializers.CharField(
         source="accepted_by.employee_code",
         read_only=True,
@@ -225,6 +304,52 @@ class OrderSerializer(serializers.ModelSerializer[Order]):
         read_only=True,
         allow_null=True,
     )
+    picking_by_code = serializers.CharField(
+        source="picking_by.employee_code",
+        read_only=True,
+        allow_null=True,
+    )
+    ready_by_code = serializers.CharField(
+        source="ready_by.employee_code",
+        read_only=True,
+        allow_null=True,
+    )
+
+    def _prepared_amounts(self, order: Order) -> tuple[Decimal, Decimal, Decimal, Decimal]:
+        lines = list(order.lines.all())
+        subtotal = sum(
+            (
+                line.final_line_total_syp
+                if line.final_line_total_syp is not None
+                else line.line_total_syp
+                for line in lines
+            ),
+            Decimal("0.00"),
+        )
+        discount = min(order.discount_syp, subtotal)
+        delivery = order.delivery_zone_fee_syp
+        if (
+            order.delivery_zone_free_threshold_syp is not None
+            and subtotal >= order.delivery_zone_free_threshold_syp
+        ):
+            delivery = Decimal("0.00")
+        return subtotal, discount, delivery, subtotal - discount + delivery
+
+    def get_prepared_subtotal_syp(self, order: Order) -> Decimal:
+        return self._prepared_amounts(order)[0]
+
+    def get_prepared_discount_syp(self, order: Order) -> Decimal:
+        return self._prepared_amounts(order)[1]
+
+    def get_prepared_delivery_fee_syp(self, order: Order) -> Decimal:
+        return self._prepared_amounts(order)[2]
+
+    def get_prepared_total_syp(self, order: Order) -> Decimal:
+        return self._prepared_amounts(order)[3]
+
+    def get_reviewed_line_count(self, order: Order) -> int:
+        return sum(line.fulfilled_quantity is not None for line in order.lines.all())
+
     cancelled_by_code = serializers.CharField(
         source="cancelled_by.employee_code",
         read_only=True,
@@ -247,6 +372,17 @@ class OrderSerializer(serializers.ModelSerializer[Order]):
             "discount_syp",
             "delivery_fee_syp",
             "total_syp",
+            "delivery_zone_fee_syp",
+            "delivery_zone_free_threshold_syp",
+            "final_subtotal_syp",
+            "final_discount_syp",
+            "final_delivery_fee_syp",
+            "final_total_syp",
+            "prepared_subtotal_syp",
+            "prepared_discount_syp",
+            "prepared_delivery_fee_syp",
+            "prepared_total_syp",
+            "reviewed_line_count",
             "notes",
             "customer_name",
             "customer_phone",
@@ -258,6 +394,10 @@ class OrderSerializer(serializers.ModelSerializer[Order]):
             "address_floor_or_landmark",
             "accepted_by_code",
             "accepted_at",
+            "picking_by_code",
+            "picking_at",
+            "ready_by_code",
+            "ready_at",
             "rejected_by_code",
             "rejected_at",
             "rejection_reason",
@@ -266,6 +406,7 @@ class OrderSerializer(serializers.ModelSerializer[Order]):
             "cancellation_reason",
             "lines",
             "status_events",
+            "invoice",
             "created_at",
             "updated_at",
         )
@@ -298,6 +439,35 @@ class OrderCreateSerializer(serializers.Serializer[Any]):
 
 class OrderReasonSerializer(serializers.Serializer[Any]):
     reason = serializers.CharField(max_length=500, trim_whitespace=True)
+
+
+class OrderLineReviewItemSerializer(serializers.Serializer[Any]):
+    line_id = serializers.UUIDField()
+    fulfilled_quantity = serializers.DecimalField(
+        max_digits=18,
+        decimal_places=3,
+        min_value=Decimal("0.000"),
+    )
+    reason = serializers.CharField(
+        max_length=500,
+        trim_whitespace=True,
+        allow_blank=True,
+        required=False,
+        default="",
+    )
+
+
+class OrderLinesReviewSerializer(serializers.Serializer[Any]):
+    lines = OrderLineReviewItemSerializer(many=True, allow_empty=False)
+
+
+class OrderReadySerializer(serializers.Serializer[Any]):
+    confirm = serializers.BooleanField()
+
+    def validate_confirm(self, value: bool) -> bool:
+        if not value:
+            raise serializers.ValidationError("Confirmation is required.")
+        return value
 
 
 class OrderSummarySerializer(serializers.Serializer[Any]):

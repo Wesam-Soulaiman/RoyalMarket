@@ -9,8 +9,13 @@ from apps.orders.api.views import (
     OrderAcceptView,
     OrderCancelView,
     OrderDetailView,
+    OrderInvoiceReportView,
+    OrderLinesReviewView,
     OrderListCreateView,
+    OrderPickingReportView,
+    OrderReadyView,
     OrderRejectView,
+    OrderStartPickingView,
     OrderSummaryView,
 )
 
@@ -30,6 +35,23 @@ urlpatterns = [
     path("", OrderListCreateView.as_view(), name="order-list"),
     path("<uuid:order_id>/", OrderDetailView.as_view(), name="order-detail"),
     path("<uuid:order_id>/accept/", OrderAcceptView.as_view(), name="order-accept"),
+    path(
+        "<uuid:order_id>/start-picking/",
+        OrderStartPickingView.as_view(),
+        name="order-start-picking",
+    ),
+    path("<uuid:order_id>/lines/", OrderLinesReviewView.as_view(), name="order-lines-review"),
+    path("<uuid:order_id>/ready/", OrderReadyView.as_view(), name="order-ready"),
+    path(
+        "<uuid:order_id>/picking-report/",
+        OrderPickingReportView.as_view(),
+        name="order-picking-report",
+    ),
+    path(
+        "<uuid:order_id>/invoice/",
+        OrderInvoiceReportView.as_view(),
+        name="order-invoice-report",
+    ),
     path("<uuid:order_id>/reject/", OrderRejectView.as_view(), name="order-reject"),
     path("<uuid:order_id>/cancel/", OrderCancelView.as_view(), name="order-cancel"),
 ]

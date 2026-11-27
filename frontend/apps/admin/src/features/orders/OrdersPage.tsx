@@ -3,6 +3,7 @@ import CheckCircleOutlineRoundedIcon from '@mui/icons-material/CheckCircleOutlin
 import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
 import InventoryOutlinedIcon from '@mui/icons-material/InventoryOutlined';
 import LocalMallOutlinedIcon from '@mui/icons-material/LocalMallOutlined';
+import PlaylistAddCheckOutlinedIcon from '@mui/icons-material/PlaylistAddCheckOutlined';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
@@ -52,6 +53,7 @@ import { toast } from 'react-toastify';
 import { useCurrentUser } from '@/features/auth/useAuth';
 import CustomersPanel from '@/features/orders/CustomersPanel';
 import OrderSettingsPanel from '@/features/orders/OrderSettingsPanel';
+import OrderPickingDialog from '@/features/orders/OrderPickingDialog';
 import { formatSyp } from '@/features/orders/orderUtils';
 import { hasPermission, resolveMembership, useOrganizationStore } from '@/store/organizationStore';
 
@@ -86,6 +88,7 @@ export default function OrdersPage() {
   const canAccept = hasPermission(membership, 'orders.accept');
   const canReject = hasPermission(membership, 'orders.reject');
   const canCancel = hasPermission(membership, 'orders.cancel');
+  const canPrepare = hasPermission(membership, 'orders.prepare');
   const isArabic = i18n.resolvedLanguage !== 'en';
   const language = isArabic ? 'ar-SY' : 'en-US';
   const [tab, setTab] = useState<PageTab>('orders');
@@ -98,8 +101,19 @@ export default function OrdersPage() {
     order: CustomerOrder;
     action: OrderAction;
   } | null>(null);
+  const [pickingTarget, setPickingTarget] = useState<CustomerOrder | null>(null);
+  const queryClient = useQueryClient();
 
   const rootKey = ['orders', organizationId] as const;
+  const startPickingMutation = useMutation({
+    mutationFn: (order: CustomerOrder) => ordersApi.startPicking(organizationId, order.id),
+    onSuccess: async (order) => {
+      await queryClient.invalidateQueries({ queryKey: rootKey });
+      setPickingTarget(order);
+      toast.success(t('picking.started'));
+    },
+    onError: (error) => toast.error(normalizeApiError(error).message || t('actionError')),
+  });
   const query = useQuery({
     queryKey: [...rootKey, 'list', page, deferredSearch, statusFilter],
     queryFn: () =>
@@ -292,8 +306,13 @@ export default function OrdersPage() {
                     canAccept={canAccept}
                     canReject={canReject}
                     canCancel={canCancel}
+                    canPrepare={canPrepare}
                     onDetails={() => setDetailsTarget(order)}
                     onAction={(action) => setActionTarget({ order, action })}
+                    onPicking={() => {
+                      if (order.status === 'accepted') startPickingMutation.mutate(order);
+                      else setPickingTarget(order);
+                    }}
                   />
                 ))}
               </Stack>
@@ -331,6 +350,18 @@ export default function OrdersPage() {
           target={actionTarget}
           rootKey={rootKey}
           onClose={() => setActionTarget(null)}
+        />
+      ) : null}
+      {pickingTarget ? (
+        <OrderPickingDialog
+          organizationId={organizationId}
+          order={pickingTarget}
+          language={isArabic ? 'ar' : 'en'}
+          onClose={() => setPickingTarget(null)}
+          onUpdated={(updated) => {
+            setPickingTarget(updated);
+            void queryClient.invalidateQueries({ queryKey: rootKey });
+          }}
         />
       ) : null}
     </Stack>
@@ -389,19 +420,23 @@ function OrderCard({
   canAccept,
   canReject,
   canCancel,
+  canPrepare,
   onDetails,
   onAction,
+  onPicking,
 }: {
   order: CustomerOrder;
   language: string;
   canAccept: boolean;
   canReject: boolean;
   canCancel: boolean;
+  canPrepare: boolean;
   onDetails: () => void;
   onAction: (action: OrderAction) => void;
+  onPicking: () => void;
 }) {
   const { t } = useTranslation('orders');
-  const canCancelCurrent = ['new', 'accepted'].includes(order.status) && canCancel;
+  const canCancelCurrent = ['new', 'accepted', 'picking'].includes(order.status) && canCancel;
   return (
     <Card
       variant="outlined"
@@ -449,7 +484,7 @@ function OrderCard({
               {t('total')}
             </Typography>
             <Typography variant="subtitle1">
-              {formatSyp(order.total_syp, language, t('syp'))}
+              {formatSyp(order.final_total_syp ?? order.total_syp, language, t('syp'))}
             </Typography>
           </Grid>
           <Grid size={{ xs: 6, md: 3 }}>
@@ -470,6 +505,13 @@ function OrderCard({
                 <Tooltip title={t('reject')}>
                   <IconButton size="small" color="error" onClick={() => onAction('reject')}>
                     <CancelOutlinedIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+              ) : null}
+              {canPrepare && ['accepted', 'picking', 'ready'].includes(order.status) ? (
+                <Tooltip title={t(order.status === 'accepted' ? 'picking.start' : 'picking.open')}>
+                  <IconButton size="small" color="primary" onClick={onPicking}>
+                    <PlaylistAddCheckOutlinedIcon fontSize="small" />
                   </IconButton>
                 </Tooltip>
               ) : null}
@@ -567,7 +609,7 @@ function OrderDetailsDialog({
                         {line.sku || line.barcode || '—'}
                       </Typography>
                     </TableCell>
-                    <TableCell>{line.requested_quantity}</TableCell>
+                    <TableCell>{line.fulfilled_quantity ?? line.requested_quantity}</TableCell>
                     <TableCell>{line.reserved_quantity}</TableCell>
                     <TableCell>{formatSyp(line.unit_price_syp, language, t('syp'))}</TableCell>
                     <TableCell>{formatSyp(line.line_total_syp, language, t('syp'))}</TableCell>
@@ -581,19 +623,35 @@ function OrderDetailsDialog({
           <Stack spacing={0.75} sx={{ alignSelf: 'flex-end', minWidth: 280 }}>
             <AmountRow
               label={t('subtotal')}
-              value={formatSyp(order.subtotal_syp, language, t('syp'))}
+              value={formatSyp(
+                order.final_subtotal_syp ?? order.prepared_subtotal_syp,
+                language,
+                t('syp'),
+              )}
             />
             <AmountRow
               label={t('discount')}
-              value={formatSyp(order.discount_syp, language, t('syp'))}
+              value={formatSyp(
+                order.final_discount_syp ?? order.prepared_discount_syp,
+                language,
+                t('syp'),
+              )}
             />
             <AmountRow
               label={t('deliveryFee')}
-              value={formatSyp(order.delivery_fee_syp, language, t('syp'))}
+              value={formatSyp(
+                order.final_delivery_fee_syp ?? order.prepared_delivery_fee_syp,
+                language,
+                t('syp'),
+              )}
             />
             <AmountRow
               label={t('total')}
-              value={formatSyp(order.total_syp, language, t('syp'))}
+              value={formatSyp(
+                order.final_total_syp ?? order.prepared_total_syp,
+                language,
+                t('syp'),
+              )}
               strong
             />
           </Stack>

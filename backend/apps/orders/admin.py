@@ -3,6 +3,9 @@ from django.contrib import admin
 from apps.orders.models import (
     CustomerAddress,
     DeliveryZone,
+    Invoice,
+    InvoiceLine,
+    InvoiceSequence,
     Order,
     OrderLine,
     OrderSequence,
@@ -79,3 +82,29 @@ class OrderStatusEventAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
 
 
 admin.site.register(OrderSequence)
+admin.site.register(InvoiceSequence)
+
+
+class InvoiceLineInline(admin.TabularInline):  # type: ignore[type-arg]
+    model = InvoiceLine
+    extra = 0
+    can_delete = False
+    readonly_fields = tuple(field.name for field in InvoiceLine._meta.fields)
+
+
+@admin.register(Invoice)
+class InvoiceAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
+    list_display = ("invoice_number", "order", "status", "total_syp", "issued_at")
+    list_filter = ("organization", "status", "payment_method")
+    search_fields = ("invoice_number", "order__order_number", "customer_name", "customer_phone")
+    readonly_fields = tuple(field.name for field in Invoice._meta.fields)
+    inlines = (InvoiceLineInline,)
+
+    def has_add_permission(self, request: object) -> bool:
+        return False
+
+    def has_change_permission(self, request: object, obj: object | None = None) -> bool:
+        return False
+
+    def has_delete_permission(self, request: object, obj: object | None = None) -> bool:
+        return False

@@ -8,15 +8,20 @@ from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db import transaction
 
-from apps.accounts.models import User
+from apps.accounts.models import EmployeeProfile, User
 from apps.accounts.services.profiles import get_or_create_customer_profile
 from apps.inventory.models import InventoryBalance
-from apps.orders.models import CustomerAddress, DeliveryZone, Order
+from apps.orders.models import CustomerAddress, DeliveryZone, Invoice, Order
 from apps.orders.services import (
     OrderLineInput,
+    OrderLineReviewInput,
+    accept_order,
     create_delivery_zone,
     create_order,
+    mark_order_ready,
+    review_order_lines,
     set_active_exchange_rate,
+    start_order_picking,
     upsert_customer_address,
 )
 from apps.organizations.models import Branch, Organization, Warehouse
@@ -143,12 +148,63 @@ class Command(BaseCommand):
             notes="طلب تجريبي جديد",
         )
 
+        ready_key = uuid5(NAMESPACE_URL, f"royalmarket:{organization.id}:demo-order-ready-001")
+        ready_order_existed = Order.objects.filter(
+            organization=organization,
+            idempotency_key=ready_key,
+        ).exists()
+        employee = (
+            EmployeeProfile.objects.filter(
+                organization=organization,
+                is_active=True,
+                user__is_active=True,
+            )
+            .order_by("employee_code", "id")
+            .first()
+        )
+        if employee is not None:
+            ready_order = create_order(
+                organization=organization,
+                branch=branch,
+                warehouse=warehouse,
+                customer=customer,
+                lines=tuple(
+                    OrderLineInput(
+                        variant_id=balance.variant_id,
+                        quantity=Decimal("1.000"),
+                    )
+                    for balance in balances
+                ),
+                idempotency_key=ready_key,
+                notes="Demo ready order with invoice",
+                performed_by=employee,
+            )
+            if ready_order.status == Order.Status.NEW:
+                ready_order = accept_order(ready_order, performed_by=employee)
+            if ready_order.status == Order.Status.ACCEPTED:
+                ready_order = start_order_picking(ready_order, performed_by=employee)
+            if ready_order.status == Order.Status.PICKING:
+                review_order_lines(
+                    ready_order,
+                    lines=tuple(
+                        OrderLineReviewInput(
+                            line_id=line.id,
+                            fulfilled_quantity=line.requested_quantity,
+                        )
+                        for line in ready_order.lines.all()
+                    ),
+                    performed_by=employee,
+                )
+                mark_order_ready(ready_order, performed_by=employee)
+
         self.stdout.write(
             self.style.SUCCESS(
                 f"Order seed complete for '{organization_slug}': "
                 f"{zones_created} zones created, "
                 f"{int(user_created or customer_created)} customers created, "
                 f"{int(not address_existed)} addresses created, "
-                f"{int(not order_existed)} orders created."
+                f"{int(not order_existed) + int(employee is not None and not ready_order_existed)} "
+                f"orders created, "
+                f"{Invoice.objects.filter(organization=organization).count()} invoices available."
             )
         )

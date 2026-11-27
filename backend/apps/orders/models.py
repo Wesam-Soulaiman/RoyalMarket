@@ -292,6 +292,37 @@ class Order(TenantModel):
     discount_syp = models.DecimalField(max_digits=18, decimal_places=2, default=0)
     delivery_fee_syp = models.DecimalField(max_digits=18, decimal_places=2, default=0)
     total_syp = models.DecimalField(max_digits=18, decimal_places=2)
+    delivery_zone_fee_syp = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    delivery_zone_free_threshold_syp = models.DecimalField(
+        max_digits=18,
+        decimal_places=2,
+        blank=True,
+        null=True,
+    )
+    final_subtotal_syp = models.DecimalField(
+        max_digits=18,
+        decimal_places=2,
+        blank=True,
+        null=True,
+    )
+    final_discount_syp = models.DecimalField(
+        max_digits=18,
+        decimal_places=2,
+        blank=True,
+        null=True,
+    )
+    final_delivery_fee_syp = models.DecimalField(
+        max_digits=18,
+        decimal_places=2,
+        blank=True,
+        null=True,
+    )
+    final_total_syp = models.DecimalField(
+        max_digits=18,
+        decimal_places=2,
+        blank=True,
+        null=True,
+    )
     notes = models.TextField(blank=True)
     customer_name = models.CharField(max_length=150)
     customer_phone = models.CharField(max_length=16)
@@ -309,6 +340,22 @@ class Order(TenantModel):
         null=True,
     )
     accepted_at = models.DateTimeField(blank=True, null=True)
+    picking_by = models.ForeignKey(
+        "accounts.EmployeeProfile",
+        on_delete=models.PROTECT,
+        related_name="picked_orders",
+        blank=True,
+        null=True,
+    )
+    picking_at = models.DateTimeField(blank=True, null=True)
+    ready_by = models.ForeignKey(
+        "accounts.EmployeeProfile",
+        on_delete=models.PROTECT,
+        related_name="readied_orders",
+        blank=True,
+        null=True,
+    )
+    ready_at = models.DateTimeField(blank=True, null=True)
     rejected_by = models.ForeignKey(
         "accounts.EmployeeProfile",
         on_delete=models.PROTECT,
@@ -369,6 +416,14 @@ class Order(TenantModel):
                 name="orders_discount_lte_subtotal",
             ),
             models.CheckConstraint(
+                condition=models.Q(delivery_zone_fee_syp__gte=0)
+                & (
+                    models.Q(delivery_zone_free_threshold_syp__isnull=True)
+                    | models.Q(delivery_zone_free_threshold_syp__gte=0)
+                ),
+                name="orders_zone_amounts_nonnegative",
+            ),
+            models.CheckConstraint(
                 condition=models.Q(
                     total_syp=(
                         models.F("subtotal_syp")
@@ -384,6 +439,20 @@ class Order(TenantModel):
                     | models.Q(accepted_by__isnull=False, accepted_at__isnull=False)
                 ),
                 name="orders_accepted_actor_time_pair",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(picking_by__isnull=True, picking_at__isnull=True)
+                    | models.Q(picking_by__isnull=False, picking_at__isnull=False)
+                ),
+                name="orders_picking_actor_time_pair",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(ready_by__isnull=True, ready_at__isnull=True)
+                    | models.Q(ready_by__isnull=False, ready_at__isnull=False)
+                ),
+                name="orders_ready_actor_time_pair",
             ),
             models.CheckConstraint(
                 condition=(
@@ -417,6 +486,41 @@ class Order(TenantModel):
                 ),
                 name="orders_cancel_reason_required",
             ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(
+                        final_subtotal_syp__isnull=True,
+                        final_discount_syp__isnull=True,
+                        final_delivery_fee_syp__isnull=True,
+                        final_total_syp__isnull=True,
+                    )
+                    | models.Q(
+                        final_subtotal_syp__isnull=False,
+                        final_discount_syp__isnull=False,
+                        final_delivery_fee_syp__isnull=False,
+                        final_total_syp__isnull=False,
+                    )
+                ),
+                name="orders_final_amounts_all_or_none",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(final_subtotal_syp__isnull=True)
+                | (
+                    models.Q(final_subtotal_syp__gte=0)
+                    & models.Q(final_discount_syp__gte=0)
+                    & models.Q(final_delivery_fee_syp__gte=0)
+                    & models.Q(final_total_syp__gte=0)
+                    & models.Q(final_discount_syp__lte=models.F("final_subtotal_syp"))
+                    & models.Q(
+                        final_total_syp=(
+                            models.F("final_subtotal_syp")
+                            - models.F("final_discount_syp")
+                            + models.F("final_delivery_fee_syp")
+                        )
+                    )
+                ),
+                name="orders_final_amounts_valid",
+            ),
         ]
 
     def clean(self) -> None:
@@ -436,7 +540,13 @@ class Order(TenantModel):
                 errors[field_name] = "The related record belongs to another organization."
         if self.warehouse_id and self.branch_id and self.warehouse.branch_id != self.branch_id:
             errors["warehouse"] = "The warehouse must belong to the selected branch."
-        for field_name in ("accepted_by", "rejected_by", "cancelled_by"):
+        for field_name in (
+            "accepted_by",
+            "picking_by",
+            "ready_by",
+            "rejected_by",
+            "cancelled_by",
+        ):
             employee = getattr(self, field_name)
             if employee is not None and employee.organization_id != self.organization_id:
                 errors[field_name] = "The employee belongs to another organization."
@@ -470,11 +580,33 @@ class OrderLine(TenantModel):
     )
     requested_quantity = models.DecimalField(max_digits=18, decimal_places=3)
     reserved_quantity = models.DecimalField(max_digits=18, decimal_places=3)
+    fulfilled_quantity = models.DecimalField(
+        max_digits=18,
+        decimal_places=3,
+        blank=True,
+        null=True,
+    )
     original_unit_price = models.DecimalField(max_digits=18, decimal_places=2)
     original_currency = models.CharField(max_length=3, choices=ProductVariant.Currency.choices)
     exchange_rate_usd_to_syp = models.DecimalField(max_digits=18, decimal_places=4)
     unit_price_syp = models.DecimalField(max_digits=18, decimal_places=2)
     line_total_syp = models.DecimalField(max_digits=18, decimal_places=2)
+    final_line_total_syp = models.DecimalField(
+        max_digits=18,
+        decimal_places=2,
+        blank=True,
+        null=True,
+    )
+    adjustment_reason = models.CharField(max_length=500, blank=True)
+    is_removed = models.BooleanField(default=False)
+    reviewed_by = models.ForeignKey(
+        "accounts.EmployeeProfile",
+        on_delete=models.PROTECT,
+        related_name="reviewed_order_lines",
+        blank=True,
+        null=True,
+    )
+    reviewed_at = models.DateTimeField(blank=True, null=True)
     product_name_ar = models.CharField(max_length=180)
     product_name_en = models.CharField(max_length=180)
     variant_name_ar = models.CharField(max_length=180)
@@ -522,15 +654,161 @@ class OrderLine(TenantModel):
                 name="orders_line_reserved_nonnegative",
             ),
             models.CheckConstraint(
-                condition=models.Q(reserved_quantity__lte=models.F("requested_quantity")),
-                name="orders_line_reserved_lte_requested",
-            ),
-            models.CheckConstraint(
                 condition=models.Q(original_unit_price__gt=0)
                 & models.Q(exchange_rate_usd_to_syp__gt=0)
                 & models.Q(unit_price_syp__gt=0)
                 & models.Q(line_total_syp__gt=0),
                 name="orders_line_prices_positive",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(
+                        fulfilled_quantity__isnull=True,
+                        final_line_total_syp__isnull=True,
+                        reviewed_by__isnull=True,
+                        reviewed_at__isnull=True,
+                        is_removed=False,
+                    )
+                    | models.Q(
+                        fulfilled_quantity__gt=0,
+                        final_line_total_syp__gt=0,
+                        reviewed_by__isnull=False,
+                        reviewed_at__isnull=False,
+                        is_removed=False,
+                    )
+                    | models.Q(
+                        fulfilled_quantity=0,
+                        final_line_total_syp=0,
+                        reviewed_by__isnull=False,
+                        reviewed_at__isnull=False,
+                        is_removed=True,
+                    )
+                ),
+                name="orders_line_review_state_valid",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(fulfilled_quantity__isnull=True)
+                | models.Q(fulfilled_quantity=models.F("requested_quantity"))
+                | ~models.Q(adjustment_reason=""),
+                name="orders_line_change_reason_required",
+            ),
+        ]
+
+    def clean(self) -> None:
+        super().clean()
+        self.adjustment_reason = self.adjustment_reason.strip()
+        errors: dict[str, str] = {}
+        if self.order_id and self.order.organization_id != self.organization_id:
+            errors["order"] = "The order belongs to another organization."
+        if self.variant_id and self.variant.organization_id != self.organization_id:
+            errors["variant"] = "The product variant belongs to another organization."
+        reviewer = self.reviewed_by
+        if reviewer is not None and reviewer.organization_id != self.organization_id:
+            errors["reviewed_by"] = "The employee belongs to another organization."
+        if (
+            self.fulfilled_quantity is not None
+            and self.fulfilled_quantity != self.requested_quantity
+            and not self.adjustment_reason
+        ):
+            errors["adjustment_reason"] = "A reason is required when quantity changes."
+        if errors:
+            raise ValidationError(errors)
+
+    def __str__(self) -> str:
+        return f"{self.order.order_number} — {self.product_name_ar}"
+
+
+class InvoiceSequence(TenantModel):
+    organization = models.OneToOneField(
+        "organizations.Organization",
+        on_delete=models.PROTECT,
+        related_name="invoice_sequence",
+    )
+    next_number = models.PositiveBigIntegerField(default=1)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(next_number__gte=1),
+                name="orders_invoice_sequence_positive",
+            )
+        ]
+
+
+class Invoice(TenantModel):
+    class Status(models.TextChoices):
+        ISSUED = "issued", "Issued"
+        PARTIALLY_REFUNDED = "partially_refunded", "Partially refunded"
+        REFUNDED = "refunded", "Refunded"
+
+    organization = models.ForeignKey(
+        "organizations.Organization",
+        on_delete=models.PROTECT,
+        related_name="invoices",
+        db_index=False,
+    )
+    order = models.OneToOneField(Order, on_delete=models.PROTECT, related_name="invoice")
+    invoice_number = models.CharField(max_length=32)
+    status = models.CharField(max_length=24, choices=Status.choices, default=Status.ISSUED)
+    payment_method = models.CharField(max_length=24, choices=Order.PaymentMethod.choices)
+    exchange_rate_usd_to_syp = models.DecimalField(max_digits=18, decimal_places=4)
+    subtotal_syp = models.DecimalField(max_digits=18, decimal_places=2)
+    discount_syp = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    delivery_fee_syp = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    total_syp = models.DecimalField(max_digits=18, decimal_places=2)
+    customer_name = models.CharField(max_length=150)
+    customer_phone = models.CharField(max_length=16)
+    delivery_zone_name_ar = models.CharField(max_length=150)
+    delivery_zone_name_en = models.CharField(max_length=150)
+    address_latitude = models.DecimalField(max_digits=9, decimal_places=6)
+    address_longitude = models.DecimalField(max_digits=9, decimal_places=6)
+    address_description = models.CharField(max_length=500)
+    address_floor_or_landmark = models.CharField(max_length=250, blank=True)
+    issued_by = models.ForeignKey(
+        "accounts.EmployeeProfile",
+        on_delete=models.PROTECT,
+        related_name="issued_invoices",
+    )
+    issued_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ("-issued_at", "id")
+        indexes = [
+            models.Index(
+                fields=("organization", "-issued_at", "id"),
+                name="orders_invoice_list_idx",
+            ),
+            models.Index(
+                fields=("organization", "status", "-issued_at", "id"),
+                name="orders_invoice_status_idx",
+            ),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=("organization", "invoice_number"),
+                name="orders_invoice_org_number_uniq",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(exchange_rate_usd_to_syp__gt=0),
+                name="orders_invoice_rate_positive",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(subtotal_syp__gte=0)
+                & models.Q(discount_syp__gte=0)
+                & models.Q(delivery_fee_syp__gte=0)
+                & models.Q(total_syp__gte=0)
+                & models.Q(discount_syp__lte=models.F("subtotal_syp")),
+                name="orders_invoice_amounts_valid",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    total_syp=(
+                        models.F("subtotal_syp")
+                        - models.F("discount_syp")
+                        + models.F("delivery_fee_syp")
+                    )
+                ),
+                name="orders_invoice_total_equation",
             ),
         ]
 
@@ -539,15 +817,97 @@ class OrderLine(TenantModel):
         errors: dict[str, str] = {}
         if self.order_id and self.order.organization_id != self.organization_id:
             errors["order"] = "The order belongs to another organization."
-        if self.variant_id and self.variant.organization_id != self.organization_id:
-            errors["variant"] = "The product variant belongs to another organization."
-        if self.reserved_quantity > self.requested_quantity:
-            errors["reserved_quantity"] = "Reserved quantity cannot exceed requested quantity."
+        if self.issued_by_id and self.issued_by.organization_id != self.organization_id:
+            errors["issued_by"] = "The employee belongs to another organization."
         if errors:
             raise ValidationError(errors)
 
     def __str__(self) -> str:
-        return f"{self.order.order_number} — {self.product_name_ar}"
+        return self.invoice_number
+
+
+class InvoiceLine(TenantModel):
+    organization = models.ForeignKey(
+        "organizations.Organization",
+        on_delete=models.PROTECT,
+        related_name="invoice_lines",
+        db_index=False,
+    )
+    invoice = models.ForeignKey(
+        Invoice,
+        on_delete=models.PROTECT,
+        related_name="lines",
+        db_index=False,
+    )
+    order_line = models.OneToOneField(
+        OrderLine,
+        on_delete=models.PROTECT,
+        related_name="invoice_line",
+    )
+    variant = models.ForeignKey(
+        ProductVariant,
+        on_delete=models.PROTECT,
+        related_name="invoice_lines",
+        db_index=False,
+    )
+    quantity = models.DecimalField(max_digits=18, decimal_places=3)
+    original_unit_price = models.DecimalField(max_digits=18, decimal_places=2)
+    original_currency = models.CharField(max_length=3, choices=ProductVariant.Currency.choices)
+    exchange_rate_usd_to_syp = models.DecimalField(max_digits=18, decimal_places=4)
+    unit_price_syp = models.DecimalField(max_digits=18, decimal_places=2)
+    discount_syp = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    line_total_syp = models.DecimalField(max_digits=18, decimal_places=2)
+    product_name_ar = models.CharField(max_length=180)
+    product_name_en = models.CharField(max_length=180)
+    variant_name_ar = models.CharField(max_length=180)
+    variant_name_en = models.CharField(max_length=180)
+    category_name_ar = models.CharField(max_length=180)
+    category_name_en = models.CharField(max_length=180)
+    sku = models.CharField(max_length=80)
+    barcode = models.CharField(max_length=80)
+    unit = models.CharField(max_length=16, choices=ProductVariant.Unit.choices)
+    unit_value = models.DecimalField(max_digits=18, decimal_places=3)
+    sale_type = models.CharField(max_length=16, choices=ProductVariant.SaleType.choices)
+    sort_order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ("invoice_id", "sort_order", "id")
+        indexes = [
+            models.Index(
+                fields=("invoice", "sort_order", "id"),
+                name="orders_invoice_line_idx",
+            )
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(quantity__gt=0)
+                & models.Q(original_unit_price__gt=0)
+                & models.Q(exchange_rate_usd_to_syp__gt=0)
+                & models.Q(unit_price_syp__gt=0)
+                & models.Q(discount_syp__gte=0)
+                & models.Q(line_total_syp__gt=0),
+                name="orders_invoice_line_values_valid",
+            )
+        ]
+
+    def clean(self) -> None:
+        super().clean()
+        errors: dict[str, str] = {}
+        for field_name in ("invoice", "order_line", "variant"):
+            related = getattr(self, field_name)
+            if related is not None and related.organization_id != self.organization_id:
+                errors[field_name] = "The related record belongs to another organization."
+        if (
+            self.invoice_id
+            and self.order_line_id
+            and self.order_line.order_id != self.invoice.order_id
+        ):
+            errors["order_line"] = "The line does not belong to the invoiced order."
+        if errors:
+            raise ValidationError(errors)
+
+    def __str__(self) -> str:
+        return f"{self.invoice.invoice_number} — {self.product_name_ar}"
 
 
 class OrderStatusEvent(TenantModel):

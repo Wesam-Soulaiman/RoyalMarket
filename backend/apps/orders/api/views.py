@@ -5,7 +5,9 @@ from uuid import UUID
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Count, DecimalField, Max, Q, QuerySet, Sum, Value
 from django.db.models.functions import Coalesce
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
+from django.template.loader import render_to_string
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
@@ -27,6 +29,8 @@ from apps.orders.api.serializers import (
     DeliveryZoneSerializer,
     DeliveryZoneWriteSerializer,
     OrderCreateSerializer,
+    OrderLinesReviewSerializer,
+    OrderReadySerializer,
     OrderReasonSerializer,
     OrderSerializer,
     OrderSummarySerializer,
@@ -36,12 +40,16 @@ from apps.orders.api.serializers import (
 from apps.orders.models import CustomerAddress, DeliveryZone, Order, OrderLine, SalesExchangeRate
 from apps.orders.services import (
     OrderLineInput,
+    OrderLineReviewInput,
     accept_order,
     cancel_order,
     create_delivery_zone,
     create_order,
+    mark_order_ready,
     reject_order,
+    review_order_lines,
     set_active_exchange_rate,
+    start_order_picking,
     update_delivery_zone,
     upsert_customer_address,
 )
@@ -58,10 +66,20 @@ def _order_queryset(organization_id: UUID) -> QuerySet[Order]:
             "customer__user",
             "delivery_zone",
             "accepted_by",
+            "picking_by",
+            "ready_by",
             "rejected_by",
             "cancelled_by",
+            "invoice",
+            "invoice__issued_by",
         )
-        .prefetch_related("lines", "status_events", "status_events__actor")
+        .prefetch_related(
+            "lines",
+            "lines__reviewed_by",
+            "status_events",
+            "status_events__actor",
+            "invoice__lines",
+        )
     )
 
 
@@ -402,6 +420,131 @@ class OrderAcceptView(OrganizationAPIView):
             raise_api_validation_error(exc)
         order = _order_queryset(organization_id).get(id=order.id)
         return Response(OrderSerializer(order).data)
+
+
+class OrderStartPickingView(OrganizationAPIView):
+    required_permissions = {"POST": "orders.prepare"}
+
+    @extend_schema(request=None, responses={status.HTTP_200_OK: OrderSerializer})
+    def post(self, request: Request, organization_id: UUID, order_id: UUID) -> Response:
+        order = get_object_or_404(_order_queryset(organization_id), id=order_id)
+        try:
+            order = start_order_picking(
+                order,
+                performed_by=self.employee_profile,
+                audit_context=audit_context_from_request(request),
+            )
+        except DjangoValidationError as exc:
+            raise_api_validation_error(exc)
+        order = _order_queryset(organization_id).get(id=order.id)
+        return Response(OrderSerializer(order).data)
+
+
+class OrderLinesReviewView(OrganizationAPIView):
+    required_permissions = {"PATCH": "orders.prepare"}
+
+    @extend_schema(
+        request=OrderLinesReviewSerializer,
+        responses={status.HTTP_200_OK: OrderSerializer},
+    )
+    def patch(self, request: Request, organization_id: UUID, order_id: UUID) -> Response:
+        serializer = OrderLinesReviewSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        order = get_object_or_404(_order_queryset(organization_id), id=order_id)
+        lines = [
+            OrderLineReviewInput(
+                line_id=cast(UUID, item["line_id"]),
+                fulfilled_quantity=cast(Decimal, item["fulfilled_quantity"]),
+                reason=cast(str, item.get("reason", "")),
+            )
+            for item in cast(list[dict[str, object]], serializer.validated_data["lines"])
+        ]
+        try:
+            order = review_order_lines(
+                order,
+                lines=lines,
+                performed_by=self.employee_profile,
+                audit_context=audit_context_from_request(request),
+            )
+        except DjangoValidationError as exc:
+            raise_api_validation_error(exc)
+        order = _order_queryset(organization_id).get(id=order.id)
+        return Response(OrderSerializer(order).data)
+
+
+class OrderReadyView(OrganizationAPIView):
+    required_permissions = {"POST": "orders.prepare"}
+
+    @extend_schema(
+        request=OrderReadySerializer,
+        responses={status.HTTP_200_OK: OrderSerializer},
+    )
+    def post(self, request: Request, organization_id: UUID, order_id: UUID) -> Response:
+        serializer = OrderReadySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        order = get_object_or_404(_order_queryset(organization_id), id=order_id)
+        try:
+            order, _invoice = mark_order_ready(
+                order,
+                performed_by=self.employee_profile,
+                audit_context=audit_context_from_request(request),
+            )
+        except DjangoValidationError as exc:
+            raise_api_validation_error(exc)
+        order = _order_queryset(organization_id).get(id=order.id)
+        return Response(OrderSerializer(order).data)
+
+
+def _report_language(request: Request) -> str:
+    language = request.query_params.get("lang", "ar").strip().lower()
+    if language not in {"ar", "en"}:
+        raise APIValidationError({"lang": "Language must be 'ar' or 'en'."})
+    return language
+
+
+class OrderPickingReportView(OrganizationAPIView):
+    required_permissions = {"GET": "orders.view"}
+
+    @extend_schema(responses={(status.HTTP_200_OK, "text/html"): str})
+    def get(
+        self,
+        request: Request,
+        organization_id: UUID,
+        order_id: UUID,
+    ) -> HttpResponse:
+        order = get_object_or_404(_order_queryset(organization_id), id=order_id)
+        language = _report_language(request)
+        html = render_to_string(
+            "orders/picking_report.html",
+            {"order": order, "language": language, "rtl": language == "ar"},
+        )
+        return HttpResponse(html)
+
+
+class OrderInvoiceReportView(OrganizationAPIView):
+    required_permissions = {"GET": "orders.view"}
+
+    @extend_schema(responses={(status.HTTP_200_OK, "text/html"): str})
+    def get(
+        self,
+        request: Request,
+        organization_id: UUID,
+        order_id: UUID,
+    ) -> HttpResponse:
+        order = get_object_or_404(_order_queryset(organization_id), id=order_id)
+        if not hasattr(order, "invoice"):
+            raise APIValidationError({"invoice": "The order does not have an invoice yet."})
+        language = _report_language(request)
+        html = render_to_string(
+            "orders/invoice.html",
+            {
+                "order": order,
+                "invoice": order.invoice,
+                "language": language,
+                "rtl": language == "ar",
+            },
+        )
+        return HttpResponse(html)
 
 
 class OrderRejectView(OrganizationAPIView):

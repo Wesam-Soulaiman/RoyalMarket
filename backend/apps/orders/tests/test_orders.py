@@ -18,15 +18,19 @@ from apps.catalog.models import ProductVariant
 from apps.catalog.services import VariantInput, create_category, create_product
 from apps.inventory.models import InventoryBalance, StockMovement
 from apps.inventory.services import set_opening_balance
-from apps.orders.models import DeliveryZone, Order, SalesExchangeRate
+from apps.orders.models import DeliveryZone, Invoice, Order, SalesExchangeRate
 from apps.orders.services import (
     OrderLineInput,
+    OrderLineReviewInput,
     accept_order,
     cancel_order,
     create_delivery_zone,
     create_order,
+    mark_order_ready,
     reject_order,
+    review_order_lines,
     set_active_exchange_rate,
+    start_order_picking,
     upsert_customer_address,
 )
 from apps.organizations.services import OrganizationSetup, create_organization_with_defaults
@@ -260,6 +264,135 @@ def test_order_creation_rolls_back_when_stock_is_insufficient() -> None:
 
 
 @pytest.mark.django_db
+def test_picking_adjusts_reservation_and_ready_issues_invoice_once() -> None:
+    store = _store()
+    variant = _variant(store)
+    balance = InventoryBalance.objects.get(warehouse=store.warehouse, variant=variant)
+    set_opening_balance(balance, quantity="5", reason="Opening stock")
+    zone = _zone(store)
+    customer = _customer(store, zone)
+    employee = _employee(store)
+    set_active_exchange_rate(organization=store.organization, usd_to_syp="15000")
+    order = create_order(
+        organization=store.organization,
+        branch=store.branch,
+        warehouse=store.warehouse,
+        customer=customer,
+        lines=(OrderLineInput(variant_id=variant.id, quantity=Decimal("2")),),
+        idempotency_key=uuid4(),
+    )
+    order = accept_order(order, performed_by=employee)
+    order = start_order_picking(order, performed_by=employee)
+    line = order.lines.get()
+
+    with pytest.raises(ValidationError, match="reason is required"):
+        review_order_lines(
+            order,
+            lines=(
+                OrderLineReviewInput(
+                    line_id=line.id,
+                    fulfilled_quantity=Decimal("1.500"),
+                ),
+            ),
+            performed_by=employee,
+        )
+    review_order_lines(
+        order,
+        lines=(
+            OrderLineReviewInput(
+                line_id=line.id,
+                fulfilled_quantity=Decimal("1.500"),
+                reason="Actual weight",
+            ),
+        ),
+        performed_by=employee,
+    )
+    balance.refresh_from_db()
+    line.refresh_from_db()
+    assert balance.on_hand == Decimal("5.000")
+    assert balance.reserved == Decimal("1.500")
+    assert line.final_line_total_syp == Decimal("90000.00")
+
+    ready, invoice = mark_order_ready(order, performed_by=employee)
+    balance.refresh_from_db()
+    line.refresh_from_db()
+    assert ready.status == Order.Status.READY
+    assert balance.on_hand == Decimal("3.500")
+    assert balance.reserved == Decimal("0.000")
+    assert line.reserved_quantity == Decimal("0.000")
+    assert ready.final_total_syp == Decimal("100000.00")
+    assert invoice.total_syp == Decimal("100000.00")
+    assert invoice.lines.get().quantity == Decimal("1.500")
+
+    repeated_order, repeated_invoice = mark_order_ready(ready, performed_by=employee)
+    assert repeated_order.id == ready.id
+    assert repeated_invoice.id == invoice.id
+    assert Invoice.objects.count() == 1
+    assert (
+        StockMovement.objects.filter(
+            reference_id=str(order.id),
+            movement_type=StockMovement.Type.ONLINE_SALE,
+        ).count()
+        == 1
+    )
+
+
+@pytest.mark.django_db
+def test_actual_weight_can_increase_only_when_stock_is_available() -> None:
+    store = _store()
+    variant = _variant(store)
+    balance = InventoryBalance.objects.get(warehouse=store.warehouse, variant=variant)
+    set_opening_balance(balance, quantity="3", reason="Opening stock")
+    zone = _zone(store)
+    customer = _customer(store, zone)
+    employee = _employee(store)
+    set_active_exchange_rate(organization=store.organization, usd_to_syp="15000")
+    order = create_order(
+        organization=store.organization,
+        branch=store.branch,
+        warehouse=store.warehouse,
+        customer=customer,
+        lines=(OrderLineInput(variant_id=variant.id, quantity=Decimal("2")),),
+        idempotency_key=uuid4(),
+    )
+    order = start_order_picking(
+        accept_order(order, performed_by=employee),
+        performed_by=employee,
+    )
+    line = order.lines.get()
+    with pytest.raises(ValidationError, match="enough available stock"):
+        review_order_lines(
+            order,
+            lines=(
+                OrderLineReviewInput(
+                    line_id=line.id,
+                    fulfilled_quantity=Decimal("4"),
+                    reason="Actual weight",
+                ),
+            ),
+            performed_by=employee,
+        )
+    balance.refresh_from_db()
+    line.refresh_from_db()
+    assert balance.reserved == Decimal("2.000")
+    assert line.fulfilled_quantity is None
+
+    review_order_lines(
+        order,
+        lines=(
+            OrderLineReviewInput(
+                line_id=line.id,
+                fulfilled_quantity=Decimal("2.500"),
+                reason="Actual weight",
+            ),
+        ),
+        performed_by=employee,
+    )
+    balance.refresh_from_db()
+    assert balance.reserved == Decimal("2.500")
+
+
+@pytest.mark.django_db
 def test_orders_api_settings_create_accept_reject_and_customers() -> None:
     call_command("seed_permissions", stdout=StringIO())
     store = _store()
@@ -277,6 +410,7 @@ def test_orders_api_settings_create_accept_reject_and_customers() -> None:
             "orders.reject",
             "orders.edit",
             "orders.cancel",
+            "orders.prepare",
             "customers.view",
             "products.change_price",
         ),
@@ -366,6 +500,51 @@ def test_orders_api_settings_create_accept_reject_and_customers() -> None:
         action="orders.order.accepted",
         resource_id=order_id,
     ).exists()
+    start_url = reverse(
+        "orders-api:order-start-picking",
+        kwargs={"organization_id": store.organization.id, "order_id": order_id},
+    )
+    start_response = _json_request(client, "post", start_url, {})
+    assert start_response.status_code == 200
+    line_id = start_response.json()["lines"][0]["id"]
+    review_url = reverse(
+        "orders-api:order-lines-review",
+        kwargs={"organization_id": store.organization.id, "order_id": order_id},
+    )
+    review_response = _json_request(
+        client,
+        "patch",
+        review_url,
+        {
+            "lines": [
+                {
+                    "line_id": line_id,
+                    "fulfilled_quantity": "1.500",
+                    "reason": "Actual prepared weight",
+                }
+            ]
+        },
+    )
+    assert review_response.status_code == 200
+    ready_url = reverse(
+        "orders-api:order-ready",
+        kwargs={"organization_id": store.organization.id, "order_id": order_id},
+    )
+    ready_response = _json_request(client, "post", ready_url, {"confirm": True})
+    assert ready_response.status_code == 200
+    assert ready_response.json()["invoice"]["invoice_number"] == "INV-00000001"
+    picking_report_url = reverse(
+        "orders-api:order-picking-report",
+        kwargs={"organization_id": store.organization.id, "order_id": order_id},
+    )
+    invoice_report_url = reverse(
+        "orders-api:order-invoice-report",
+        kwargs={"organization_id": store.organization.id, "order_id": order_id},
+    )
+    assert client.get(picking_report_url, {"lang": "ar"}).status_code == 200
+    invoice_report = client.get(invoice_report_url, {"lang": "en"})
+    assert invoice_report.status_code == 200
+    assert b"INV-00000001" in invoice_report.content
     customers_url = reverse(
         "orders-api:customer-list",
         kwargs={"organization_id": store.organization.id},
@@ -389,6 +568,7 @@ def test_order_seeder_is_idempotent() -> None:
             organization=store.organization,
             movement_type=StockMovement.Type.RESERVATION,
         ).count(),
+        Invoice.objects.filter(organization=store.organization).count(),
     )
     call_command("seed_orders", organization_slug=store.organization.slug, stdout=StringIO())
     second_counts = (
@@ -400,6 +580,7 @@ def test_order_seeder_is_idempotent() -> None:
             organization=store.organization,
             movement_type=StockMovement.Type.RESERVATION,
         ).count(),
+        Invoice.objects.filter(organization=store.organization).count(),
     )
     assert first_counts == second_counts
-    assert first_counts == (1, 1, 1, 1, 2)
+    assert first_counts == (1, 1, 2, 1, 4, 1)

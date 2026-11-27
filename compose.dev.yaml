@@ -45,6 +45,7 @@ services:
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
     environment:
+      WATCHFILES_FORCE_POLLING: "true"
       STORAGE_BACKEND: s3
       S3_PUBLIC_BASE_URL: http://localhost:${MINIO_API_PORT:-9000}/${S3_BUCKET_NAME:-royal-market}/
     depends_on:

@@ -22,6 +22,7 @@ void i18n
       'suppliers',
       'purchases',
       'orders',
+      'delivery',
     ],
     load: 'languageOnly',
     interpolation: { escapeValue: false },

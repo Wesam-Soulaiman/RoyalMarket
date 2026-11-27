@@ -63,6 +63,19 @@ export function RequirePermission({ code }: { code: string }) {
   return <Outlet />;
 }
 
+export function RequireAnyPermission({ codes }: { codes: string[] }) {
+  const { t } = useTranslation();
+  const { data: user } = useCurrentUser();
+  const selectedOrganizationId = useOrganizationStore((state) => state.selectedOrganizationId);
+  const membership = user ? resolveMembership(user, selectedOrganizationId) : null;
+
+  if (!codes.some((code) => hasPermission(membership, code))) {
+    return <CenteredMessage title={t('noAccessTitle')} message={t('noAccessMessage')} />;
+  }
+
+  return <Outlet />;
+}
+
 function QueryError({ onRetry }: { onRetry: () => void }) {
   const { t } = useTranslation();
   return (

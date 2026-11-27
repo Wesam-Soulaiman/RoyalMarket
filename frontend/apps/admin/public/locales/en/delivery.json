@@ -1,0 +1,76 @@
+{
+  "title": "Delivery management",
+  "subtitle": "Assign ready orders, follow the driver, and record collection",
+  "syp": "SYP",
+  "tabs": { "dispatch": "Dispatch", "mine": "My deliveries" },
+  "summary": {
+    "ready": "Ready to assign",
+    "assigned": "Assigned",
+    "out": "Out for delivery",
+    "collected": "Collected today"
+  },
+  "status": {
+    "all": "All statuses",
+    "assigned": "Assigned",
+    "out_for_delivery": "Out for delivery",
+    "delivered": "Delivered",
+    "failed": "Failed"
+  },
+  "statusFilter": "Delivery status",
+  "readyOrders": {
+    "title": "Ready orders",
+    "description": "Orders are shown here after preparation and invoice issuance.",
+    "empty": "No ready orders are waiting for assignment.",
+    "assign": "Assign driver"
+  },
+  "assignments": {
+    "title": "Delivery assignments",
+    "description": "Track current and completed delivery attempts.",
+    "search": "Search by order, customer, phone, or driver"
+  },
+  "mine": {
+    "title": "My delivery tasks",
+    "description": "Only orders assigned to your employee account appear here.",
+    "empty": "You do not have delivery tasks in this status."
+  },
+  "driver": "Driver",
+  "customer": "Customer",
+  "amountDue": "Amount due",
+  "reassign": "Reassign",
+  "openMap": "Open route",
+  "whatsapp": "WhatsApp",
+  "call": "Call",
+  "start": "Start delivery",
+  "complete": "Delivered",
+  "fail": "Could not deliver",
+  "collectedValue": "Collected: {{value}}",
+  "back": "Back",
+  "saving": "Saving...",
+  "loadError": "Delivery data could not be loaded.",
+  "assignDialog": {
+    "title": "Assign {{number}}",
+    "message": "The selected employee must have all delivery permissions.",
+    "noDrivers": "No employee currently has the required delivery permissions.",
+    "confirm": "Confirm assignment"
+  },
+  "completeDialog": {
+    "title": "Complete delivery and collection",
+    "due": "Amount due: {{value}} SYP",
+    "collected": "Collected amount in SYP",
+    "note": "Collection note",
+    "confirm": "Confirm delivery"
+  },
+  "failDialog": {
+    "title": "Delivery failed",
+    "message": "The order will be marked as delivery failed and can be reassigned later.",
+    "reason": "Failure reason",
+    "confirm": "Record failure"
+  },
+  "messages": {
+    "assigned": "The order was assigned to the driver.",
+    "started": "The delivery trip has started.",
+    "completed": "Delivery and collection were recorded.",
+    "failed": "The failed delivery attempt was recorded.",
+    "error": "The delivery could not be updated."
+  }
+}

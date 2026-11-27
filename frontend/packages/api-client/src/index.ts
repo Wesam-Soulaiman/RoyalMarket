@@ -936,6 +936,74 @@ export interface OrderLineReviewPayload {
   lines: Array<{ line_id: string; fulfilled_quantity: string; reason?: string }>;
 }
 
+export type DeliveryStatus = 'assigned' | 'out_for_delivery' | 'delivered' | 'failed';
+
+export interface DeliveryDriver {
+  id: string;
+  employee_code: string;
+  full_name: string;
+  phone_number: string;
+  branch_id: string | null;
+  job_title_ar: string;
+  job_title_en: string;
+}
+
+export interface DeliveryOrder {
+  id: string;
+  order_number: string;
+  status: OrderStatus;
+  customer_name: string;
+  customer_phone: string;
+  delivery_zone_name_ar: string;
+  delivery_zone_name_en: string;
+  address_latitude: string;
+  address_longitude: string;
+  address_description: string;
+  address_floor_or_landmark: string;
+  final_total_syp: string;
+  ready_at: string;
+  created_at: string;
+}
+
+export interface DeliveryAssignment {
+  id: string;
+  status: DeliveryStatus;
+  order: DeliveryOrder;
+  driver: DeliveryDriver;
+  amount_due_syp: string;
+  collected_amount_syp: string | null;
+  collection_difference_syp: string | null;
+  collection_note: string;
+  failure_reason: string;
+  assigned_by_code: string;
+  assigned_at: string;
+  started_by_code: string | null;
+  started_at: string | null;
+  completed_by_code: string | null;
+  completed_at: string | null;
+  failed_by_code: string | null;
+  failed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DeliverySummary {
+  ready_unassigned: number;
+  assigned: number;
+  out_for_delivery: number;
+  failed: number;
+  delivered_today: number;
+  collected_today_syp: string;
+}
+
+export interface DeliveryListParams {
+  page?: number;
+  page_size?: number;
+  search?: string;
+  status?: DeliveryStatus;
+  driver_id?: string;
+}
+
 export interface PaginatedResponse<T> {
   count: number;
   next: string | null;
@@ -1688,6 +1756,99 @@ export const ordersApi = {
     const response = await apiClient.put<SalesExchangeRate>(
       organizationPath(organizationId, 'orders/exchange-rate/'),
       { usd_to_syp: usdToSyp },
+    );
+    return response.data;
+  },
+};
+
+export const deliveryApi = {
+  getSummary: async (organizationId: string): Promise<DeliverySummary> => {
+    const response = await apiClient.get<DeliverySummary>(
+      organizationPath(organizationId, 'delivery/summary/'),
+    );
+    return response.data;
+  },
+  getDrivers: async (
+    organizationId: string,
+    params: { page?: number; page_size?: number; search?: string } = {},
+  ): Promise<PaginatedResponse<DeliveryDriver>> => {
+    const response = await apiClient.get<PaginatedResponse<DeliveryDriver>>(
+      organizationPath(organizationId, 'delivery/drivers/'),
+      { params },
+    );
+    return response.data;
+  },
+  getReadyOrders: async (
+    organizationId: string,
+    params: { page?: number; page_size?: number } = {},
+  ): Promise<PaginatedResponse<DeliveryOrder>> => {
+    const response = await apiClient.get<PaginatedResponse<DeliveryOrder>>(
+      organizationPath(organizationId, 'delivery/ready-orders/'),
+      { params },
+    );
+    return response.data;
+  },
+  getAssignments: async (
+    organizationId: string,
+    params: DeliveryListParams = {},
+  ): Promise<PaginatedResponse<DeliveryAssignment>> => {
+    const response = await apiClient.get<PaginatedResponse<DeliveryAssignment>>(
+      organizationPath(organizationId, 'delivery/assignments/'),
+      { params },
+    );
+    return response.data;
+  },
+  getMyAssignments: async (
+    organizationId: string,
+    params: DeliveryListParams = {},
+  ): Promise<PaginatedResponse<DeliveryAssignment>> => {
+    const response = await apiClient.get<PaginatedResponse<DeliveryAssignment>>(
+      organizationPath(organizationId, 'delivery/my-assignments/'),
+      { params },
+    );
+    return response.data;
+  },
+  assignOrder: async (
+    organizationId: string,
+    orderId: string,
+    driverId: string,
+  ): Promise<DeliveryAssignment> => {
+    const response = await apiClient.post<DeliveryAssignment>(
+      organizationPath(organizationId, 'delivery/assignments/'),
+      { order_id: orderId, driver_id: driverId },
+    );
+    return response.data;
+  },
+  startDelivery: async (
+    organizationId: string,
+    assignmentId: string,
+  ): Promise<DeliveryAssignment> => {
+    const response = await apiClient.post<DeliveryAssignment>(
+      organizationPath(organizationId, `delivery/assignments/${assignmentId}/start/`),
+      {},
+    );
+    return response.data;
+  },
+  completeDelivery: async (
+    organizationId: string,
+    assignmentId: string,
+    collectedAmountSyp: string,
+    collectionNote: string,
+  ): Promise<DeliveryAssignment> => {
+    const response = await apiClient.post<DeliveryAssignment>(
+      organizationPath(organizationId, `delivery/assignments/${assignmentId}/complete/`),
+      { collected_amount_syp: collectedAmountSyp, collection_note: collectionNote },
+    );
+    return response.data;
+  },
+  failDelivery: async (
+    organizationId: string,
+    assignmentId: string,
+    reason: string,
+  ): Promise<DeliveryAssignment> => {
+    const response = await apiClient.post<DeliveryAssignment>(
+      organizationPath(organizationId, `delivery/assignments/${assignmentId}/fail/`),
+      { reason },
     );
     return response.data;
   },

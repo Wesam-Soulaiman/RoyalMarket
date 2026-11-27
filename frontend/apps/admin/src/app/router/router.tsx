@@ -6,6 +6,7 @@ import AdminLayout from '@/app/layouts/AdminLayout';
 import {
   RedirectIfAuthenticated,
   RequireAuth,
+  RequireAnyPermission,
   RequireEmployeeMembership,
   RequirePermission,
 } from '@/app/router/guards';
@@ -21,6 +22,7 @@ const StockCountsPage = lazy(() => import('@/features/inventory/stock-counts/Sto
 const SuppliersPage = lazy(() => import('@/features/procurement/SuppliersPage'));
 const PurchasesPage = lazy(() => import('@/features/procurement/PurchasesPage'));
 const OrdersPage = lazy(() => import('@/features/orders/OrdersPage'));
+const DeliveryPage = lazy(() => import('@/features/delivery/DeliveryPage'));
 const OtpPasswordPage = lazy(() => import('@/features/auth/OtpPasswordPage'));
 const PlaceholderPage = lazy(() => import('@/features/shared/PlaceholderPage'));
 const NotFoundPage = lazy(() => import('@/features/shared/NotFoundPage'));
@@ -102,6 +104,19 @@ export const router = createBrowserRouter([
                   {
                     path: '/orders',
                     element: lazyPage(<OrdersPage />),
+                  },
+                ],
+              },
+              {
+                element: (
+                  <RequireAnyPermission
+                    codes={['orders.assign_delivery', 'delivery.view_assigned']}
+                  />
+                ),
+                children: [
+                  {
+                    path: '/delivery',
+                    element: lazyPage(<DeliveryPage />),
                   },
                 ],
               },

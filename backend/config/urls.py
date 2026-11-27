@@ -23,6 +23,10 @@ urlpatterns = [
         include("apps.catalog.api.urls"),
     ),
     path(
+        "api/v1/organizations/<uuid:organization_id>/delivery/",
+        include("apps.delivery.api.urls"),
+    ),
+    path(
         "api/v1/organizations/<uuid:organization_id>/inventory/",
         include("apps.inventory.api.urls"),
     ),

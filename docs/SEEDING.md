@@ -83,6 +83,16 @@ docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen 
 
 يشغّل `seed_orders` بذور المخزون أولًا، ثم ينشئ البيانات التجريبية ذات المعرفات الثابتة فقط. يحتفظ بطلب جديد لعرض الحجز، وينشئ طلبًا ثانيًا يمر بالقبول والتجهيز والجاهزية ليعرض الفاتورة وحركة `online_sale`. مفاتيح الإنشاء ثابتة، لذلك لا تتكرر الطلبات أو الحجوزات أو حركة البيع أو الفاتورة عند إعادة تشغيل الأمر.
 
+## سائق وإسناد توصيل تجريبيان
+
+لإنشاء موظف توصيل تجريبي بدور ديناميكي يحمل صلاحيات السائق، وإسناد طلب جاهز واحد إليه:
+
+```powershell
+docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_delivery --organization-slug=royal-market
+```
+
+يشغّل `seed_delivery` بذور الطلبات المطلوبة أولًا، ثم ينشئ الموظف `DRIVER-001` والدور والصلاحيات المفقودة فقط. إذا كان للسائق إسناد سابق فلا ينشئ إسنادًا آخر، ولا يحذف الأدوار أو الصلاحيات المضافة يدويًا؛ لذلك يمكن إعادة تشغيله بأمان.
+
 لإضافة صورة تجريبية مولدة محليًا لكل منتج دون استبدال أي صورة موجودة:
 
 ```powershell
@@ -128,4 +138,7 @@ docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen 
 
 # منطقة التوصيل وسعر الصرف والعميل والطلب المحجوز التجريبي
 docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_orders --organization-slug=royal-market
+
+# سائق التوصيل والإسناد التجريبي
+docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_delivery --organization-slug=royal-market
 ```

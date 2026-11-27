@@ -11,6 +11,7 @@ import LightModeRoundedIcon from '@mui/icons-material/LightModeRounded';
 import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
 import LocalMallOutlinedIcon from '@mui/icons-material/LocalMallOutlined';
+import LocalShippingOutlinedIcon from '@mui/icons-material/LocalShippingOutlined';
 import MenuRoundedIcon from '@mui/icons-material/MenuRounded';
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 import SellOutlinedIcon from '@mui/icons-material/SellOutlined';
@@ -58,6 +59,7 @@ interface NavItem {
   path: string;
   icon: ElementType<SvgIconProps>;
   permission?: string;
+  anyPermissions?: string[];
   section: 'overview' | 'catalog' | 'procurement' | 'sales' | 'access' | 'system';
 }
 
@@ -120,6 +122,13 @@ const navItems: NavItem[] = [
     section: 'sales',
   },
   {
+    labelKey: 'delivery',
+    path: '/delivery',
+    icon: LocalShippingOutlinedIcon,
+    anyPermissions: ['orders.assign_delivery', 'delivery.view_assigned'],
+    section: 'sales',
+  },
+  {
     labelKey: 'employees',
     path: '/access/employees',
     icon: GroupsOutlinedIcon,
@@ -172,7 +181,13 @@ export default function AdminLayout() {
   const currentDrawerWidth = compact ? miniDrawerWidth : drawerWidth;
 
   const visibleItems = useMemo(
-    () => navItems.filter((item) => !item.permission || hasPermission(membership, item.permission)),
+    () =>
+      navItems.filter(
+        (item) =>
+          (!item.permission || hasPermission(membership, item.permission)) &&
+          (!item.anyPermissions ||
+            item.anyPermissions.some((permission) => hasPermission(membership, permission))),
+      ),
     [membership],
   );
 

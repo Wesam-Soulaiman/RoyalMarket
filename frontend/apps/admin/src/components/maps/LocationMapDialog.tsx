@@ -23,7 +23,6 @@ import {
   CircleMarker,
   MapContainer,
   Marker,
-  Polyline,
   Popup,
   TileLayer,
   useMap,
@@ -117,28 +116,22 @@ export function LocationMapDialog({
             </Popup>
           </Marker>
           {currentPoint ? (
-            <>
-              <Polyline
-                positions={[currentPoint, point]}
-                pathOptions={{ color: '#22B3A4', dashArray: '8 10', opacity: 0.8, weight: 4 }}
-              />
-              <CircleMarker
-                center={currentPoint}
-                radius={10}
-                pathOptions={{
-                  color: '#FFFFFF',
-                  fillColor: '#22B3A4',
-                  fillOpacity: 1,
-                  weight: 4,
-                }}
-              >
-                <Popup>
-                  <Typography sx={{ fontWeight: 800 }}>
-                    {t('common:location.currentLocation')}
-                  </Typography>
-                </Popup>
-              </CircleMarker>
-            </>
+            <CircleMarker
+              center={currentPoint}
+              radius={10}
+              pathOptions={{
+                color: '#FFFFFF',
+                fillColor: '#22B3A4',
+                fillOpacity: 1,
+                weight: 4,
+              }}
+            >
+              <Popup>
+                <Typography sx={{ fontWeight: 800 }}>
+                  {t('common:location.currentLocation')}
+                </Typography>
+              </Popup>
+            </CircleMarker>
           ) : null}
         </MapContainer>
 
@@ -222,9 +215,6 @@ export function LocationMapDialog({
         >
           {t(isLoading ? 'common:location.prepare' : 'common:location.actions.useMyLocation')}
         </Button>
-        <Typography variant="body2" color="text.secondary">
-          {t('map.openStreetMapAttribution')}
-        </Typography>
         <Stack direction="row" spacing={1}>
           <Button onClick={onClose}>{t('map.close')}</Button>
           <Button

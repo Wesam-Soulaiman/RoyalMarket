@@ -49,8 +49,7 @@
   "loadError": "تعذر تحميل بيانات التوصيل.",
   "map": {
     "close": "إغلاق الخريطة",
-    "openExternal": "بدء الملاحة عبر Google Maps",
-    "openStreetMapAttribution": "خريطة تفاعلية بواسطة OpenStreetMap"
+    "openExternal": "بدء الملاحة عبر Google Maps"
   },
   "assignDialog": {
     "title": "إسناد الطلب {{number}}",

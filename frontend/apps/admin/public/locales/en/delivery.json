@@ -49,8 +49,7 @@
   "loadError": "Delivery data could not be loaded.",
   "map": {
     "close": "Close map",
-    "openExternal": "Navigate with Google Maps",
-    "openStreetMapAttribution": "Interactive map powered by OpenStreetMap"
+    "openExternal": "Navigate with Google Maps"
   },
   "assignDialog": {
     "title": "Assign {{number}}",

@@ -37,7 +37,7 @@
   "customer": "الزبون",
   "amountDue": "المبلغ المطلوب",
   "reassign": "إعادة الإسناد",
-  "openMap": "فتح المسار",
+  "openMap": "عرض الخريطة",
   "whatsapp": "واتساب",
   "call": "اتصال",
   "start": "بدء التوصيل",
@@ -47,6 +47,11 @@
   "back": "رجوع",
   "saving": "جارٍ الحفظ...",
   "loadError": "تعذر تحميل بيانات التوصيل.",
+  "map": {
+    "close": "إغلاق الخريطة",
+    "openExternal": "بدء الملاحة عبر Google Maps",
+    "openStreetMapAttribution": "خريطة تفاعلية بواسطة OpenStreetMap"
+  },
   "assignDialog": {
     "title": "إسناد الطلب {{number}}",
     "message": "يجب أن يمتلك الموظف المحدد جميع صلاحيات التوصيل.",

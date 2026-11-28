@@ -462,6 +462,8 @@ AuthBoundary
 
 يجب عزل Tile Provider خلف إعداد مركزي وعدم تثبيت رابط المزود داخل المكونات. تحفظ الإحداثيات كأرقام `latitude` و`longitude` وترسل إلى Django.
 
+التنفيذ الحالي يستخدم `leaflet@1.9.4` و`react-leaflet@5` بنفس نمط مشروع Darb. يضبط المزود مركزيًا عبر `VITE_MAP_TILE_URL` و`VITE_MAP_TILE_ATTRIBUTION`، ويستخدم OpenStreetMap افتراضيًا أثناء التطوير مع إبقاء زر Google Maps للملاحة الخارجية.
+
 لا تستخدم مكتبة خرائط لحساب قيمة التوصيل؛ المنطقة والرسوم يحددهما Backend.
 
 ## 15. PWA وService Worker

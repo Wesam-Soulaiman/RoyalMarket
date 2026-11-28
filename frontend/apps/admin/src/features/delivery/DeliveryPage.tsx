@@ -44,6 +44,8 @@ import { toast } from 'react-toastify';
 
 import { useCurrentUser } from '@/features/auth/useAuth';
 import { formatSyp } from '@/features/orders/orderUtils';
+import { LocationMapDialog } from '@/components/maps/LocationMapDialog';
+import { googleMapsDirectionsUrl, parseMapPoint } from '@/components/maps/mapUtils';
 import { hasPermission, resolveMembership, useOrganizationStore } from '@/store/organizationStore';
 
 const PAGE_SIZE = 12;
@@ -73,6 +75,10 @@ export default function DeliveryPage() {
   const [assignTarget, setAssignTarget] = useState<DeliveryOrder | null>(null);
   const [completeTarget, setCompleteTarget] = useState<DeliveryAssignment | null>(null);
   const [failTarget, setFailTarget] = useState<DeliveryAssignment | null>(null);
+  const [mapTarget, setMapTarget] = useState<DeliveryAssignment | null>(null);
+  const mapPoint = mapTarget
+    ? parseMapPoint(mapTarget.order.address_latitude, mapTarget.order.address_longitude)
+    : null;
   const queryClient = useQueryClient();
   const rootKey = ['delivery', organizationId] as const;
 
@@ -323,6 +329,7 @@ export default function DeliveryPage() {
                       onStart={() => startMutation.mutate(assignment)}
                       onComplete={() => setCompleteTarget(assignment)}
                       onFail={() => setFailTarget(assignment)}
+                      onShowMap={() => setMapTarget(assignment)}
                     />
                   </Grid>
                 ))}
@@ -369,6 +376,15 @@ export default function DeliveryPage() {
             setFailTarget(null);
             await refresh();
           }}
+        />
+      ) : null}
+      {mapTarget && mapPoint ? (
+        <LocationMapDialog
+          point={mapPoint}
+          title={`${mapTarget.order.order_number} · ${mapTarget.order.customer_name}`}
+          description={mapTarget.order.address_description}
+          externalNavigationUrl={googleMapsDirectionsUrl(mapPoint)}
+          onClose={() => setMapTarget(null)}
         />
       ) : null}
     </Stack>
@@ -515,6 +531,7 @@ function MyDeliveryCard({
   onStart,
   onComplete,
   onFail,
+  onShowMap,
 }: {
   assignment: DeliveryAssignment;
   language: string;
@@ -524,10 +541,10 @@ function MyDeliveryCard({
   onStart: () => void;
   onComplete: () => void;
   onFail: () => void;
+  onShowMap: () => void;
 }) {
   const { t } = useTranslation('delivery');
   const order = assignment.order;
-  const mapUrl = `https://www.google.com/maps/dir/?api=1&destination=${order.address_latitude},${order.address_longitude}`;
   const whatsappUrl = `https://wa.me/${order.customer_phone.replace(/\D/g, '')}`;
   return (
     <Card
@@ -561,13 +578,7 @@ function MyDeliveryCard({
             </Typography>
           </Box>
           <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap' }}>
-            <Button
-              component="a"
-              href={mapUrl}
-              target="_blank"
-              rel="noreferrer"
-              startIcon={<MapOutlinedIcon />}
-            >
+            <Button onClick={onShowMap} startIcon={<MapOutlinedIcon />}>
               {t('openMap')}
             </Button>
             <Button

@@ -83,6 +83,58 @@ export function createRoyalMarketTheme(direction: Direction, mode: PaletteMode) 
             borderRadius: 999,
             backgroundColor: isDark ? 'rgba(255,255,255,.18)' : 'rgba(15,23,42,.20)',
           },
+          '.leaflet-container': {
+            zIndex: 0,
+            fontFamily:
+              direction === 'rtl'
+                ? "'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, sans-serif"
+                : "Outfit, 'Segoe UI', Arial, sans-serif",
+            backgroundColor: isDark ? '#171B21' : '#E7ECEF',
+          },
+          '.leaflet-container .leaflet-popup-content-wrapper': {
+            backgroundColor: surface,
+            color: isDark ? '#F8FAFC' : colors.ink,
+            textAlign: 'start',
+            borderRadius: 12,
+            border: `1px solid ${cardBorder}`,
+            boxShadow: shadow,
+          },
+          '.leaflet-container .leaflet-popup-content': {
+            marginBlock: 12,
+            marginInlineStart: 14,
+            marginInlineEnd: 34,
+            width: 'auto !important',
+            minWidth: 220,
+            maxWidth: 340,
+            lineHeight: 'inherit',
+          },
+          '.leaflet-container .leaflet-popup-tip': {
+            backgroundColor: surface,
+            border: `1px solid ${cardBorder}`,
+            boxShadow: 'none',
+          },
+          '.leaflet-container .leaflet-popup a.leaflet-popup-close-button': {
+            color: isDark ? '#CBD5E1' : colors.inkMuted,
+            insetInlineEnd: 4,
+            insetInlineStart: 'auto !important',
+            top: 6,
+          },
+          '.leaflet-container .leaflet-bar a': {
+            backgroundColor: surface,
+            color: isDark ? '#F8FAFC' : colors.ink,
+            borderBottomColor: isDark ? 'rgba(255,255,255,.10)' : colors.line,
+          },
+          '.leaflet-container .leaflet-bar a:hover': {
+            backgroundColor: isDark ? 'rgba(255,255,255,.08)' : '#F1F5F9',
+            color: isDark ? '#F8FAFC' : colors.ink,
+          },
+          '.leaflet-container .leaflet-control-attribution': {
+            backgroundColor: alpha(surface, 0.88),
+            color: isDark ? '#CBD5E1' : colors.inkMuted,
+          },
+          '.leaflet-container .leaflet-control-attribution a': {
+            color: colors.tealDark,
+          },
         },
       },
       MuiButton: {

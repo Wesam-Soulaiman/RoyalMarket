@@ -37,7 +37,7 @@
   "customer": "Customer",
   "amountDue": "Amount due",
   "reassign": "Reassign",
-  "openMap": "Open route",
+  "openMap": "View map",
   "whatsapp": "WhatsApp",
   "call": "Call",
   "start": "Start delivery",
@@ -47,6 +47,11 @@
   "back": "Back",
   "saving": "Saving...",
   "loadError": "Delivery data could not be loaded.",
+  "map": {
+    "close": "Close map",
+    "openExternal": "Navigate with Google Maps",
+    "openStreetMapAttribution": "Interactive map powered by OpenStreetMap"
+  },
   "assignDialog": {
     "title": "Assign {{number}}",
     "message": "The selected employee must have all delivery permissions.",

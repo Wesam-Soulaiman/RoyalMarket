@@ -12,6 +12,7 @@ import 'react-toastify/dist/ReactToastify.css';
 import { FullPageLoader } from '@/components/FullPageLoader';
 import { RoyalSkeletonTheme } from '@/components/RoyalSkeletonTheme';
 import { createRoyalMarketTheme } from '@/app/theme';
+import { MyLocationProvider } from '@/app/providers/MyLocationProvider';
 import { useUiStore } from '@/store/uiStore';
 
 export function AppProviders({ children }: PropsWithChildren) {
@@ -33,7 +34,9 @@ export function AppProviders({ children }: PropsWithChildren) {
   return (
     <Suspense fallback={<FullPageLoader />}>
       <LanguageDirectionProvider>
-        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+        <QueryClientProvider client={queryClient}>
+          <MyLocationProvider>{children}</MyLocationProvider>
+        </QueryClientProvider>
       </LanguageDirectionProvider>
     </Suspense>
   );

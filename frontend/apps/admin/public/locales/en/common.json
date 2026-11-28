@@ -87,5 +87,19 @@
   "ordersModule": "Customer orders",
   "ordersNextStep": "Order intake, stock reservation, acceptance, rejection, and cancellation are now working.",
   "ready": "Ready",
-  "nextStep": "Next"
+  "nextStep": "Next",
+  "location": {
+    "prepare": "Preparing your current location...",
+    "currentLocation": "My current location",
+    "actions": {
+      "useMyLocation": "Show my current location"
+    },
+    "errors": {
+      "notSupported": "Geolocation is not supported by this browser.",
+      "permissionDenied": "Location permission was denied. Enable it in your browser settings.",
+      "positionUnavailable": "Your current location is unavailable. Make sure GPS is enabled.",
+      "timeout": "The location request timed out. Try again.",
+      "unknown": "An error occurred while getting your location."
+    }
+  }
 }

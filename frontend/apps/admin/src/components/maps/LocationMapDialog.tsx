@@ -1,9 +1,12 @@
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import LaunchRoundedIcon from '@mui/icons-material/LaunchRounded';
 import LocationOnRoundedIcon from '@mui/icons-material/LocationOnRounded';
+import MyLocationRoundedIcon from '@mui/icons-material/MyLocationRounded';
 import {
+  Alert,
   Box,
   Button,
+  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
@@ -16,11 +19,21 @@ import markerIcon2xUrl from 'leaflet/dist/images/marker-icon-2x.png';
 import markerIconUrl from 'leaflet/dist/images/marker-icon.png';
 import markerShadowUrl from 'leaflet/dist/images/marker-shadow.png';
 import { useEffect } from 'react';
-import { MapContainer, Marker, Popup, TileLayer, useMap, ZoomControl } from 'react-leaflet';
+import {
+  CircleMarker,
+  MapContainer,
+  Marker,
+  Polyline,
+  Popup,
+  TileLayer,
+  useMap,
+  ZoomControl,
+} from 'react-leaflet';
 import { useTranslation } from 'react-i18next';
 
 import { mapTileProvider } from '@/components/maps/mapConfig';
 import type { MapPoint } from '@/components/maps/mapUtils';
+import { useMyLocationContext } from '@/contexts/MyLocationContext';
 
 const locationIcon = L.icon({
   iconUrl: markerIconUrl,
@@ -40,12 +53,25 @@ interface LocationMapDialogProps {
   onClose: () => void;
 }
 
-function RecenterMap({ point }: { point: MapPoint }) {
+function FitMapPoints({
+  destination,
+  current,
+}: {
+  destination: MapPoint;
+  current: MapPoint | null;
+}) {
   const map = useMap();
 
   useEffect(() => {
-    map.setView(point, map.getZoom());
-  }, [map, point]);
+    if (!current) {
+      map.setView(destination, 16);
+      return;
+    }
+    map.fitBounds(L.latLngBounds([destination, current]), {
+      padding: [64, 64],
+      maxZoom: 16,
+    });
+  }, [current, destination, map]);
 
   return null;
 }
@@ -57,8 +83,11 @@ export function LocationMapDialog({
   externalNavigationUrl,
   onClose,
 }: LocationMapDialogProps) {
-  const { t, i18n } = useTranslation('delivery');
+  const { t, i18n } = useTranslation(['delivery', 'common']);
   const isRtl = i18n.resolvedLanguage !== 'en';
+  const { location, isLoading, error, requestLocation, clearLocationError } =
+    useMyLocationContext();
+  const currentPoint: MapPoint | null = location ? [location.latitude, location.longitude] : null;
 
   return (
     <Dialog fullScreen open onClose={onClose} aria-labelledby="delivery-location-map-title">
@@ -76,7 +105,7 @@ export function LocationMapDialog({
             url={mapTileProvider.url}
             maxZoom={mapTileProvider.maxZoom}
           />
-          <RecenterMap point={point} />
+          <FitMapPoints destination={point} current={currentPoint} />
           <Marker position={point} icon={locationIcon}>
             <Popup>
               <Stack spacing={0.5}>
@@ -87,6 +116,30 @@ export function LocationMapDialog({
               </Stack>
             </Popup>
           </Marker>
+          {currentPoint ? (
+            <>
+              <Polyline
+                positions={[currentPoint, point]}
+                pathOptions={{ color: '#22B3A4', dashArray: '8 10', opacity: 0.8, weight: 4 }}
+              />
+              <CircleMarker
+                center={currentPoint}
+                radius={10}
+                pathOptions={{
+                  color: '#FFFFFF',
+                  fillColor: '#22B3A4',
+                  fillOpacity: 1,
+                  weight: 4,
+                }}
+              >
+                <Popup>
+                  <Typography sx={{ fontWeight: 800 }}>
+                    {t('common:location.currentLocation')}
+                  </Typography>
+                </Popup>
+              </CircleMarker>
+            </>
+          ) : null}
         </MapContainer>
 
         <Stack
@@ -133,9 +186,42 @@ export function LocationMapDialog({
             <CloseRoundedIcon />
           </IconButton>
         </Stack>
+        {error ? (
+          <Alert
+            severity="warning"
+            onClose={clearLocationError}
+            sx={{
+              position: 'absolute',
+              zIndex: 1000,
+              insetBlockEnd: 16,
+              insetInlineStart: 16,
+              maxWidth: 'min(440px, calc(100% - 32px))',
+            }}
+          >
+            {t(`common:location.errors.${error}`)}
+          </Alert>
+        ) : null}
       </DialogContent>
 
-      <DialogActions sx={{ px: 2, py: 1.5, justifyContent: 'space-between' }}>
+      <DialogActions
+        sx={{
+          px: 2,
+          py: 1.5,
+          gap: 1,
+          flexDirection: { xs: 'column', sm: 'row' },
+          alignItems: { xs: 'stretch', sm: 'center' },
+          justifyContent: 'space-between',
+        }}
+      >
+        <Button
+          onClick={requestLocation}
+          disabled={isLoading}
+          startIcon={
+            isLoading ? <CircularProgress size={18} color="inherit" /> : <MyLocationRoundedIcon />
+          }
+        >
+          {t(isLoading ? 'common:location.prepare' : 'common:location.actions.useMyLocation')}
+        </Button>
         <Typography variant="body2" color="text.secondary">
           {t('map.openStreetMapAttribution')}
         </Typography>

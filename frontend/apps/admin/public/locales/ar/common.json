@@ -92,7 +92,9 @@
     "prepare": "جارٍ تجهيز موقعك الحالي...",
     "currentLocation": "موقعي الحالي",
     "actions": {
-      "useMyLocation": "عرض موقعي الحالي"
+      "useMyLocation": "عرض موقعي الحالي",
+      "startTracking": "تشغيل التحديث المباشر",
+      "trackingActive": "الموقع يتحدث تلقائيًا"
     },
     "errors": {
       "notSupported": "الموقع الجغرافي غير مدعوم في هذا المتصفح.",

@@ -92,7 +92,9 @@
     "prepare": "Preparing your current location...",
     "currentLocation": "My current location",
     "actions": {
-      "useMyLocation": "Show my current location"
+      "useMyLocation": "Show my current location",
+      "startTracking": "Start live updates",
+      "trackingActive": "Location is updating automatically"
     },
     "errors": {
       "notSupported": "Geolocation is not supported by this browser.",

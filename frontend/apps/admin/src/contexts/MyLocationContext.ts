@@ -12,10 +12,13 @@ export type MyLocationError =
 export interface MyLocationContextValue {
   location: MyLocation | null;
   isLoading: boolean;
+  isWatching: boolean;
   error: MyLocationError | null;
   isSupported: boolean;
   permissionState: MyLocationPermissionState;
   requestLocation: () => void;
+  startWatching: () => void;
+  stopWatching: () => void;
   clearLocationError: () => void;
 }
 

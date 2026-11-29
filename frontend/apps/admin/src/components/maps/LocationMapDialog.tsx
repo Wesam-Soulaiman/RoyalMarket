@@ -84,9 +84,21 @@ export function LocationMapDialog({
 }: LocationMapDialogProps) {
   const { t, i18n } = useTranslation(['delivery', 'common']);
   const isRtl = i18n.resolvedLanguage !== 'en';
-  const { location, isLoading, error, requestLocation, clearLocationError } =
-    useMyLocationContext();
+  const {
+    location,
+    isLoading,
+    isWatching,
+    error,
+    startWatching,
+    stopWatching,
+    clearLocationError,
+  } = useMyLocationContext();
   const currentPoint: MapPoint | null = location ? [location.latitude, location.longitude] : null;
+
+  useEffect(() => {
+    startWatching();
+    return stopWatching;
+  }, [startWatching, stopWatching]);
 
   return (
     <Dialog fullScreen open onClose={onClose} aria-labelledby="delivery-location-map-title">
@@ -207,13 +219,19 @@ export function LocationMapDialog({
         }}
       >
         <Button
-          onClick={requestLocation}
-          disabled={isLoading}
+          onClick={startWatching}
+          disabled={isLoading || isWatching}
           startIcon={
             isLoading ? <CircularProgress size={18} color="inherit" /> : <MyLocationRoundedIcon />
           }
         >
-          {t(isLoading ? 'common:location.prepare' : 'common:location.actions.useMyLocation')}
+          {t(
+            isLoading
+              ? 'common:location.prepare'
+              : isWatching
+                ? 'common:location.actions.trackingActive'
+                : 'common:location.actions.startTracking',
+          )}
         </Button>
         <Stack direction="row" spacing={1}>
           <Button onClick={onClose}>{t('map.close')}</Button>

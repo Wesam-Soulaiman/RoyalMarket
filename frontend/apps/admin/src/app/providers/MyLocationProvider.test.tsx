@@ -61,4 +61,59 @@ describe('MyLocationProvider', () => {
     expect(result.current.permissionState).toBe('denied');
     expect(result.current.error).toBe('permissionDenied');
   });
+
+  it('updates the location while watching and stops the browser watcher', () => {
+    let pushPosition: PositionCallback | undefined;
+    const watchPosition = vi.fn<Geolocation['watchPosition']>((success) => {
+      pushPosition = success;
+      return 73;
+    });
+    const clearWatch = vi.fn<Geolocation['clearWatch']>();
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: { getCurrentPosition: vi.fn(), watchPosition, clearWatch },
+    });
+
+    const { result } = renderHook(() => useMyLocationContext(), {
+      wrapper: MyLocationProvider,
+    });
+    act(() => result.current.startWatching());
+
+    expect(result.current.isWatching).toBe(true);
+    expect(watchPosition).toHaveBeenCalledOnce();
+
+    act(() => {
+      pushPosition?.({
+        coords: { latitude: 33.51, longitude: 36.27 },
+      } as GeolocationPosition);
+      pushPosition?.({
+        coords: { latitude: 33.52, longitude: 36.28 },
+      } as GeolocationPosition);
+    });
+
+    expect(result.current.location).toEqual({ latitude: 33.52, longitude: 36.28 });
+    expect(result.current.permissionState).toBe('granted');
+
+    act(() => result.current.stopWatching());
+
+    expect(clearWatch).toHaveBeenCalledWith(73);
+    expect(result.current.isWatching).toBe(false);
+  });
+
+  it('clears the active watcher when the provider unmounts', () => {
+    const watchPosition = vi.fn<Geolocation['watchPosition']>(() => 91);
+    const clearWatch = vi.fn<Geolocation['clearWatch']>();
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: { getCurrentPosition: vi.fn(), watchPosition, clearWatch },
+    });
+
+    const { result, unmount } = renderHook(() => useMyLocationContext(), {
+      wrapper: MyLocationProvider,
+    });
+    act(() => result.current.startWatching());
+    unmount();
+
+    expect(clearWatch).toHaveBeenCalledWith(91);
+  });
 });

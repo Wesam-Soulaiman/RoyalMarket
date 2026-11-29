@@ -21,6 +21,7 @@ media/
 
 # Node
 node_modules/
+.vite/
 dist/
 build/
 coverage/

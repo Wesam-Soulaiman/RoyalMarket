@@ -78,8 +78,10 @@
 بعد تجهيز ملف `.env`، تشغل الخدمات ولوحة الإدارة بالأمر التالي من جذر المشروع:
 
 ```powershell
-docker compose -f compose.yaml -f compose.dev.yaml up -d admin worker
+docker compose -f compose.yaml -f compose.dev.yaml up --watch
 ```
+
+تستخدم بيئة التطوير **Docker Compose Watch** لمزامنة تغييرات `frontend` و`backend` إلى نظام ملفات الحاويات بدل ربط مجلدات Windows مباشرة. هذا يحافظ على Hot Reload ويتجنب أخطاء `EIO` واختلاف ملفات `node_modules` بين Windows وLinux. عند الرغبة بالتشغيل في الخلفية دون المراقبة يمكن استخدام `up -d`، ثم تشغيل `docker compose -f compose.yaml -f compose.dev.yaml watch --no-up` في نافذة طرفية أخرى.
 
 تتوفر لوحة الإدارة على:
 

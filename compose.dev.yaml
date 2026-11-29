@@ -1,4 +1,60 @@
 services:
+  customer:
+    build:
+      target: development
+    image: royalmarket-customer:development
+    command:
+      [
+        "npm",
+        "run",
+        "dev",
+        "--workspace",
+        "@royalmarket/customer",
+        "--",
+        "--host",
+        "0.0.0.0",
+      ]
+    environment:
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api/v1}
+      VITE_STOREFRONT_SLUG: ${VITE_STOREFRONT_SLUG:-royal-market}
+      VITE_MAP_TILE_URL: ${VITE_MAP_TILE_URL:-https://tile.openstreetmap.org/{z}/{x}/{y}.png}
+      VITE_MAP_TILE_ATTRIBUTION: ${VITE_MAP_TILE_ATTRIBUTION:-}
+      VITE_STOREFRONT_DEFAULT_LAT: ${VITE_STOREFRONT_DEFAULT_LAT:-34.802075}
+      VITE_STOREFRONT_DEFAULT_LNG: ${VITE_STOREFRONT_DEFAULT_LNG:-38.996815}
+      VITE_FIREBASE_API_KEY: ${VITE_FIREBASE_API_KEY:-}
+      VITE_FIREBASE_AUTH_DOMAIN: ${VITE_FIREBASE_AUTH_DOMAIN:-}
+      VITE_FIREBASE_PROJECT_ID: ${VITE_FIREBASE_PROJECT_ID:-}
+      VITE_FIREBASE_STORAGE_BUCKET: ${VITE_FIREBASE_STORAGE_BUCKET:-}
+      VITE_FIREBASE_MESSAGING_SENDER_ID: ${VITE_FIREBASE_MESSAGING_SENDER_ID:-}
+      VITE_FIREBASE_APP_ID: ${VITE_FIREBASE_APP_ID:-}
+      VITE_FIREBASE_VAPID_KEY: ${VITE_FIREBASE_VAPID_KEY:-}
+      VITE_CACHE_DIR: /workspace/node_modules/.vite/customer
+      VITE_PROXY_TARGET: http://backend:8000
+    volumes:
+      - customer_node_modules:/workspace/node_modules
+    ports:
+      - "127.0.0.1:${CUSTOMER_PORT:-5174}:5174"
+    develop:
+      watch:
+        - action: sync
+          path: ./frontend/apps/customer
+          target: /workspace/apps/customer
+          initial_sync: true
+          ignore:
+            - package.json
+        - action: sync
+          path: ./frontend/packages/api-client/src
+          target: /workspace/packages/api-client/src
+          initial_sync: true
+        - action: rebuild
+          path: ./frontend/package.json
+        - action: rebuild
+          path: ./frontend/package-lock.json
+        - action: rebuild
+          path: ./frontend/apps/customer/package.json
+        - action: rebuild
+          path: ./frontend/packages/api-client/package.json
+
   admin:
     build:
       target: development
@@ -21,10 +77,29 @@ services:
       VITE_CACHE_DIR: /workspace/node_modules/.vite/admin
       VITE_PROXY_TARGET: http://backend:8000
     volumes:
-      - ./frontend:/workspace
       - admin_node_modules:/workspace/node_modules
     ports:
       - "127.0.0.1:${ADMIN_PORT:-5173}:5173"
+    develop:
+      watch:
+        - action: sync
+          path: ./frontend/apps/admin
+          target: /workspace/apps/admin
+          initial_sync: true
+          ignore:
+            - package.json
+        - action: sync
+          path: ./frontend/packages/api-client/src
+          target: /workspace/packages/api-client/src
+          initial_sync: true
+        - action: rebuild
+          path: ./frontend/package.json
+        - action: rebuild
+          path: ./frontend/package-lock.json
+        - action: rebuild
+          path: ./frontend/apps/admin/package.json
+        - action: rebuild
+          path: ./frontend/packages/api-client/package.json
 
   backend:
     build:
@@ -42,8 +117,6 @@ services:
         "8000",
         "--reload",
       ]
-    volumes:
-      - ./backend:/app
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
     environment:
@@ -53,19 +126,53 @@ services:
     depends_on:
       minio-init:
         condition: service_completed_successfully
+    develop:
+      watch:
+        - action: sync
+          path: ./backend
+          target: /app
+          initial_sync: true
+          ignore:
+            - pyproject.toml
+            - uv.lock
+        - action: rebuild
+          path: ./backend/pyproject.toml
+        - action: rebuild
+          path: ./backend/uv.lock
 
   worker:
     build:
       target: development
-    command: ["uv", "run", "--frozen", "celery", "-A", "config", "worker", "--loglevel=INFO"]
-    volumes:
-      - ./backend:/app
+    command:
+      [
+        "uv",
+        "run",
+        "--frozen",
+        "celery",
+        "-A",
+        "config",
+        "worker",
+        "--loglevel=INFO",
+      ]
     environment:
       STORAGE_BACKEND: s3
       S3_PUBLIC_BASE_URL: http://localhost:${MINIO_API_PORT:-9000}/${S3_BUCKET_NAME:-royal-market}/
     depends_on:
       minio-init:
         condition: service_completed_successfully
+    develop:
+      watch:
+        - action: sync+restart
+          path: ./backend
+          target: /app
+          initial_sync: true
+          ignore:
+            - pyproject.toml
+            - uv.lock
+        - action: rebuild
+          path: ./backend/pyproject.toml
+        - action: rebuild
+          path: ./backend/uv.lock
 
   postgres:
     ports:
@@ -116,4 +223,5 @@ services:
 
 volumes:
   admin_node_modules:
+  customer_node_modules:
   minio_data:

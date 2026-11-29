@@ -440,6 +440,8 @@ function OrderCard({
   return (
     <Card
       variant="outlined"
+      data-testid="admin-order-card"
+      data-order-number={order.order_number}
       sx={{
         '&:hover': { borderColor: 'primary.main', boxShadow: 1 },
         borderInlineStart: '4px solid',

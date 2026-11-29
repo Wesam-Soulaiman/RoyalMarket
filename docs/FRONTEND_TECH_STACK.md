@@ -616,6 +616,16 @@ React Testing Library
 - الصلاحيات.
 - التبديل بين العربية والإنجليزية.
 
+السيناريو الأساسي منفذ في `frontend/e2e/order-lifecycle.spec.ts` ويستخدم ثلاثة Browser Contexts مستقلة حتى لا تتداخل Session Cookies الخاصة بالزبون والمدير والسائق. يجهز `global-setup.ts` البيانات المخصصة بواسطة `seed_e2e`، وتُحفظ Screenshot وTrace وVideo عند الفشل فقط.
+
+أوامر التشغيل:
+
+```text
+npm run test:e2e:install
+npm run test:e2e
+npm run test:e2e:headed
+```
+
 ## 22. ESLint وPrettier وTypeScript
 
 تستخدم TypeScript بوضع `strict`. ويعتمد:

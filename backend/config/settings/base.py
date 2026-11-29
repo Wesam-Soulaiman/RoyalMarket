@@ -14,6 +14,7 @@ environ.Env.read_env(PROJECT_DIR / ".env", overwrite=False)
 APP_ENV = env("APP_ENV", default="development")
 SECRET_KEY = env("DJANGO_SECRET_KEY", default="unsafe-development-key")
 DEBUG = env.bool("DJANGO_DEBUG", default=False)
+E2E_SEED_ENABLED = env.bool("E2E_SEED_ENABLED", default=False)
 
 ALLOWED_HOSTS = env.list(
     "DJANGO_ALLOWED_HOSTS",

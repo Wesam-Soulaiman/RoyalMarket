@@ -36,7 +36,7 @@ export function ProductCard({ product }: { product: StorefrontProduct }) {
   const discount = discountPercent(variant);
 
   return (
-    <article className="product-card">
+    <article className="product-card" data-testid="product-card" data-product-slug={product.slug}>
       <div className="product-card__visual">
         {discount ? <span className="product-card__offer">-{discount}%</span> : null}
         <Tooltip title={isFavorite ? t('product.favoriteRemove') : t('product.favoriteAdd')}>

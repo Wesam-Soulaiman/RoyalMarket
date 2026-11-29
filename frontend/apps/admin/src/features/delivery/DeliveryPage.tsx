@@ -438,7 +438,11 @@ function ReadyOrderCard({
 }) {
   const { t } = useTranslation('delivery');
   return (
-    <Card variant="outlined">
+    <Card
+      variant="outlined"
+      data-testid="ready-delivery-order"
+      data-order-number={order.order_number}
+    >
       <CardContent>
         <Stack spacing={1.5}>
           <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
@@ -475,7 +479,11 @@ function AssignmentCard({
 }) {
   const { t } = useTranslation('delivery');
   return (
-    <Card variant="outlined">
+    <Card
+      variant="outlined"
+      data-testid="delivery-assignment"
+      data-order-number={assignment.order.order_number}
+    >
       <CardContent>
         <Grid container spacing={2} sx={{ alignItems: 'center' }}>
           <Grid size={{ xs: 12, md: 3 }}>
@@ -549,6 +557,8 @@ function MyDeliveryCard({
   return (
     <Card
       variant="outlined"
+      data-testid="my-delivery-assignment"
+      data-order-number={order.order_number}
       sx={{
         height: '100%',
         borderInlineStart: '4px solid',

@@ -2,4 +2,6 @@ node_modules
 .vite
 dist
 coverage
+playwright-report
+test-results
 package-lock.json

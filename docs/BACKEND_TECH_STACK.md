@@ -458,17 +458,19 @@ created_at
 
 ## 12. الإشعارات
 
-يستخدم `firebase-admin` لإرسال Push Notifications. مسار الإرسال:
+يستخدم `firebase-admin` لإرسال Push Notifications إلى Firebase Installation IDs (FIDs). مسار الإرسال:
 
 ```text
 Django service
 → إنشاء Notification record
 → Celery task
 → Firebase Cloud Messaging
-→ تحديث حالة الإرسال والـ Device Token
+→ تحديث حالة الإرسال والـ FID
 ```
 
-يجب تسجيل نجاح وفشل الإرسال، وتعطيل Device Tokens غير الصالحة تلقائيًا.
+التنفيذ الحالي ينشئ سجل إشعار idempotent لكل `OrderStatusEvent` بعد نجاح معاملة الطلب، ثم يسجل نتيجة مستقلة لكل جهاز. فشل Firebase أو Celery لا يفشل إنشاء الطلب أو انتقال حالته. تحفظ أعداد المستهدفين والنجاحات والإخفاقات والمحاولات، وتُعطّل FIDs غير المسجلة تلقائيًا.
+
+تستبعد الأجهزة التي لم تجدد `last_seen_at` خلال المدة المحددة، وتبقى الإشعارات التشغيلية لحالة الطلب مستقلة عن موافقة الإعلانات التسويقية. يمكن تعطيل المزود كليًا عبر `FCM_ENABLED=false` من دون تعطيل بقية النظام.
 
 ## 13. Docker وبيئات التشغيل
 

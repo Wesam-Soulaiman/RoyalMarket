@@ -93,6 +93,16 @@ docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen 
 
 يشغّل `seed_delivery` بذور الطلبات المطلوبة أولًا، ثم ينشئ الموظف `DRIVER-001` والدور والصلاحيات المفقودة فقط. إذا كان للسائق إسناد سابق فلا ينشئ إسنادًا آخر، ولا يحذف الأدوار أو الصلاحيات المضافة يدويًا؛ لذلك يمكن إعادة تشغيله بأمان.
 
+## إشعارات Push تجريبية آمنة
+
+لإنشاء جهاز غير فعال وسجل إشعار تجريبي من دون إجراء أي اتصال مع Firebase:
+
+```powershell
+docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_notifications --organization-slug=royal-market
+```
+
+يشغّل `seed_notifications` بذور الطلبات المطلوبة أولًا، ثم ينشئ FID تجريبيًا معطلًا وإشعارًا بحالة `disabled`. لا يرسل الأمر رسالة حقيقية، ولا يفعّل الجهاز، ويستخدم مفاتيح ثابتة لذلك يعيد التشغيل دون تكرار أي سجل.
+
 لإضافة صورة تجريبية مولدة محليًا لكل منتج دون استبدال أي صورة موجودة:
 
 ```powershell
@@ -100,6 +110,8 @@ docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen 
 ```
 
 ينشئ `seed_product_images` الصور المفقودة فقط، ثم يرسلها إلى عامل Celery لإنتاج نسخ WebP. يمكن تشغيله أكثر من مرة بأمان.
+
+تعتمد واجهة الزبون العامة على `seed_products` و`seed_inventory` و`seed_product_images` معًا: لن يظهر المنتج في المتجر إلا إذا كان فعالًا، ولديه متغير فعال ورصيد متاح أكبر من المحجوز. لذلك لا يوجد Seeder منفصل للواجهة؛ فهي تقرأ بيانات الكتالوج والمخزون الحقيقية نفسها.
 
 يشغّل `seed_products` بذور الأقسام والعلامات التجارية المطلوبة أولًا، ثم ينشئ المنتج ومتغيراته داخل `royal-market`. يمكن استهداف متجر آخر باستخدام `--organization-slug=other-store`.
 
@@ -141,4 +153,7 @@ docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen 
 
 # سائق التوصيل والإسناد التجريبي
 docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_delivery --organization-slug=royal-market
+
+# جهاز وإشعار Push تجريبيان غير فعالين ومن دون إرسال خارجي
+docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_notifications --organization-slug=royal-market
 ```

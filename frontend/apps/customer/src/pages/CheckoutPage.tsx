@@ -32,7 +32,8 @@ export function CheckoutPage() {
   const sessionQuery = useCustomerSession();
   const zonesQuery = useDeliveryZones();
   const addressQuery = useCustomerAddress(Boolean(sessionQuery.data));
-  const cart = useShopStore((state) => state.cart);
+  const storedCart = useShopStore((state) => state.cart);
+  const [cart] = useState(storedCart);
 
   if (
     sessionQuery.isPending ||
@@ -269,7 +270,7 @@ function CheckoutFlow({
       )}
 
       {step === 'success' && completedOrder && (
-        <section className="checkout-success">
+        <section className="checkout-success" data-testid="checkout-success">
           <span>
             <CheckCircleRoundedIcon />
           </span>

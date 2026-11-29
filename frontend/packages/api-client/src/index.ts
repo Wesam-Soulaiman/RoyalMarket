@@ -1319,6 +1319,9 @@ export const authApi = {
       phone_number: phoneNumber,
       password,
     });
+    // Django rotates the CSRF secret when a session is authenticated. Discard the
+    // pre-login token so the next unsafe request obtains the rotated token.
+    csrfToken = null;
     return response.data;
   },
   requestActivationOtp: async (phoneNumber: string, language: 'ar' | 'en') => {

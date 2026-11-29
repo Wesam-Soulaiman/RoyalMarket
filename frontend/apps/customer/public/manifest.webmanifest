@@ -1,0 +1,19 @@
+{
+  "name": "Royal Market",
+  "short_name": "RoyalMarket",
+  "description": "تسوق احتياجات المنزل واطلبها إلى بابك.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f7f8fa",
+  "theme_color": "#43b8b4",
+  "dir": "rtl",
+  "lang": "ar",
+  "icons": [
+    {
+      "src": "/royal-market.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

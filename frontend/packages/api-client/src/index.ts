@@ -30,6 +30,119 @@ export interface OtpChallenge {
   resend_after: number;
 }
 
+export interface StorefrontCustomerAccount {
+  profile_id: string;
+  phone_number: string;
+  full_name: string;
+  preferred_language: 'ar' | 'en';
+  marketing_notifications_enabled: boolean;
+  organization_id: string;
+  organization_slug: string;
+  organization_name_ar: string;
+  organization_name_en: string;
+}
+
+export interface StorefrontCustomerAccountUpdate {
+  full_name?: string;
+  preferred_language?: 'ar' | 'en';
+  marketing_notifications_enabled?: boolean;
+}
+
+export interface StorefrontPushDevice {
+  id: string;
+  platform: 'web';
+  language: 'ar' | 'en';
+  is_active: boolean;
+  last_seen_at: string;
+}
+
+export interface StorefrontPushDeviceSummary {
+  active_count: number;
+  registrations: StorefrontPushDevice[];
+}
+
+export interface StorefrontDeliveryZone {
+  id: string;
+  name_ar: string;
+  name_en: string;
+  delivery_fee_syp: string;
+  minimum_order_syp: string | null;
+  free_delivery_threshold_syp: string | null;
+}
+
+export interface StorefrontOrderLine {
+  id: string;
+  variant_id: string;
+  requested_quantity: string;
+  fulfilled_quantity: string | null;
+  unit_price_syp: string;
+  line_total_syp: string;
+  final_line_total_syp: string | null;
+  adjustment_reason: string;
+  is_removed: boolean;
+  product_name_ar: string;
+  product_name_en: string;
+  variant_name_ar: string;
+  variant_name_en: string;
+  unit: ProductUnit;
+  unit_value: string;
+  sale_type: ProductSaleType;
+  sort_order: number;
+}
+
+export interface StorefrontOrderStatusEvent {
+  id: string;
+  from_status: OrderStatus | '';
+  to_status: OrderStatus;
+  reason: string;
+  created_at: string;
+}
+
+export interface StorefrontInvoiceSummary {
+  id: string;
+  invoice_number: string;
+  status: 'issued' | 'partially_refunded' | 'refunded';
+  total_syp: string;
+  issued_at: string;
+}
+
+export interface StorefrontOrder {
+  id: string;
+  order_number: string;
+  status: OrderStatus;
+  payment_method: 'cash_on_delivery';
+  subtotal_syp: string;
+  discount_syp: string;
+  delivery_fee_syp: string;
+  total_syp: string;
+  final_subtotal_syp: string | null;
+  final_discount_syp: string | null;
+  final_delivery_fee_syp: string | null;
+  final_total_syp: string | null;
+  notes: string;
+  customer_name: string;
+  customer_phone: string;
+  delivery_zone_name_ar: string;
+  delivery_zone_name_en: string;
+  address_latitude: string;
+  address_longitude: string;
+  address_description: string;
+  address_floor_or_landmark: string;
+  rejection_reason: string;
+  cancellation_reason: string;
+  lines: StorefrontOrderLine[];
+  status_events: StorefrontOrderStatusEvent[];
+  invoice: StorefrontInvoiceSummary | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface StorefrontCheckoutPayload {
+  idempotency_key: string;
+  notes?: string;
+  lines: Array<{ variant_id: string; quantity: string }>;
+}
+
 export interface Category {
   id: string;
   parent: string | null;
@@ -1011,6 +1124,116 @@ export interface PaginatedResponse<T> {
   results: T[];
 }
 
+export interface StorefrontMeta {
+  organization_id: string;
+  organization_slug: string;
+  organization_name_ar: string;
+  organization_name_en: string;
+  branch_id: string;
+  branch_name_ar: string;
+  branch_name_en: string;
+  warehouse_id: string;
+  currency: 'SYP';
+  exchange_rate_usd_to_syp: string | null;
+}
+
+export interface StorefrontCategoryNode {
+  id: string;
+  parent_id: string | null;
+  name_ar: string;
+  name_en: string;
+  slug: string;
+  description_ar: string;
+  description_en: string;
+  product_count: number;
+  children: StorefrontCategoryNode[];
+}
+
+export interface StorefrontVariantOptionSelection {
+  option_code: string;
+  value_code: string;
+  value_name_ar: string;
+  value_name_en: string;
+  color_hex: string;
+}
+
+export interface StorefrontProductVariant {
+  id: string;
+  name_ar: string;
+  name_en: string;
+  unit: ProductUnit;
+  unit_value: string;
+  sale_type: ProductSaleType;
+  sale_price: string;
+  sale_currency: ProductCurrency;
+  offer_price: string | null;
+  sale_price_syp: string | null;
+  offer_price_syp: string | null;
+  available_quantity: string;
+  sort_order: number;
+  is_default: boolean;
+  option_selections: StorefrontVariantOptionSelection[];
+}
+
+export interface StorefrontProductOptionValue {
+  id: string;
+  code: string;
+  name_ar: string;
+  name_en: string;
+  color_hex: string;
+  sort_order: number;
+}
+
+export interface StorefrontProductOption {
+  id: string;
+  code: string;
+  name_ar: string;
+  name_en: string;
+  is_required: boolean;
+  sort_order: number;
+  values: StorefrontProductOptionValue[];
+}
+
+export interface StorefrontProductImage {
+  id: string;
+  alt_text_ar: string;
+  alt_text_en: string;
+  thumbnail_url: string | null;
+  thumbnail_width: number;
+  thumbnail_height: number;
+  card_url: string | null;
+  card_width: number;
+  card_height: number;
+  detail_url: string | null;
+  detail_width: number;
+  detail_height: number;
+  sort_order: number;
+  is_primary: boolean;
+}
+
+export interface StorefrontProduct {
+  id: string;
+  category: Pick<StorefrontCategoryNode, 'id' | 'name_ar' | 'name_en' | 'slug'>;
+  brand: Pick<Brand, 'id' | 'name_ar' | 'name_en' | 'slug'> | null;
+  name_ar: string;
+  name_en: string;
+  slug: string;
+  description_ar: string;
+  description_en: string;
+  options: StorefrontProductOption[];
+  variants: StorefrontProductVariant[];
+  images: StorefrontProductImage[];
+}
+
+export interface StorefrontProductListParams {
+  page?: number;
+  page_size?: number;
+  search?: string;
+  category?: string;
+  brand?: string;
+  offers?: boolean;
+}
+
 interface OtpPasswordCompletePayload {
   challenge_id: string;
   code: string;
@@ -1853,6 +2076,132 @@ export const deliveryApi = {
     return response.data;
   },
 };
+
+export const storefrontApi = {
+  getMeta: async (organizationSlug: string): Promise<StorefrontMeta> => {
+    const response = await apiClient.get<StorefrontMeta>(storefrontPath(organizationSlug, 'meta/'));
+    return response.data;
+  },
+  getCategories: async (organizationSlug: string): Promise<StorefrontCategoryNode[]> => {
+    const response = await apiClient.get<StorefrontCategoryNode[]>(
+      storefrontPath(organizationSlug, 'categories/'),
+    );
+    return response.data;
+  },
+  getProducts: async (
+    organizationSlug: string,
+    params: StorefrontProductListParams = {},
+  ): Promise<PaginatedResponse<StorefrontProduct>> => {
+    const response = await apiClient.get<PaginatedResponse<StorefrontProduct>>(
+      storefrontPath(organizationSlug, 'products/'),
+      { params },
+    );
+    return response.data;
+  },
+  getProduct: async (organizationSlug: string, productSlug: string): Promise<StorefrontProduct> => {
+    const response = await apiClient.get<StorefrontProduct>(
+      storefrontPath(organizationSlug, `products/${productSlug}/`),
+    );
+    return response.data;
+  },
+  ensureCustomerAccount: async (organizationSlug: string): Promise<StorefrontCustomerAccount> => {
+    const response = await apiClient.put<StorefrontCustomerAccount>(
+      storefrontPath(organizationSlug, 'account/'),
+    );
+    return response.data;
+  },
+  getCustomerAccount: async (organizationSlug: string): Promise<StorefrontCustomerAccount> => {
+    const response = await apiClient.get<StorefrontCustomerAccount>(
+      storefrontPath(organizationSlug, 'account/'),
+    );
+    return response.data;
+  },
+  updateCustomerAccount: async (
+    organizationSlug: string,
+    payload: StorefrontCustomerAccountUpdate,
+  ): Promise<StorefrontCustomerAccount> => {
+    const response = await apiClient.patch<StorefrontCustomerAccount>(
+      storefrontPath(organizationSlug, 'account/'),
+      payload,
+    );
+    return response.data;
+  },
+  getPushDevices: async (organizationSlug: string): Promise<StorefrontPushDeviceSummary> => {
+    const response = await apiClient.get<StorefrontPushDeviceSummary>(
+      storefrontPath(organizationSlug, 'push/devices/'),
+    );
+    return response.data;
+  },
+  registerPushDevice: async (
+    organizationSlug: string,
+    installationId: string,
+    language: 'ar' | 'en',
+  ): Promise<StorefrontPushDevice> => {
+    const response = await apiClient.post<StorefrontPushDevice>(
+      storefrontPath(organizationSlug, 'push/devices/'),
+      { installation_id: installationId, language },
+    );
+    return response.data;
+  },
+  unregisterPushDevice: async (organizationSlug: string, installationId: string): Promise<void> => {
+    await apiClient.delete(storefrontPath(organizationSlug, 'push/devices/'), {
+      data: { installation_id: installationId },
+    });
+  },
+  getDeliveryZones: async (organizationSlug: string): Promise<StorefrontDeliveryZone[]> => {
+    const response = await apiClient.get<StorefrontDeliveryZone[]>(
+      storefrontPath(organizationSlug, 'delivery-zones/'),
+    );
+    return response.data;
+  },
+  getCustomerAddress: async (organizationSlug: string): Promise<CustomerAddress | null> => {
+    const response = await apiClient.get<CustomerAddress | null>(
+      storefrontPath(organizationSlug, 'address/'),
+    );
+    return response.data;
+  },
+  saveCustomerAddress: async (
+    organizationSlug: string,
+    payload: CustomerAddressWritePayload,
+  ): Promise<CustomerAddress> => {
+    const response = await apiClient.put<CustomerAddress>(
+      storefrontPath(organizationSlug, 'address/'),
+      payload,
+    );
+    return response.data;
+  },
+  getCustomerOrders: async (
+    organizationSlug: string,
+    params: { page?: number; page_size?: number } = {},
+  ): Promise<PaginatedResponse<StorefrontOrder>> => {
+    const response = await apiClient.get<PaginatedResponse<StorefrontOrder>>(
+      storefrontPath(organizationSlug, 'orders/'),
+      { params },
+    );
+    return response.data;
+  },
+  getCustomerOrder: async (organizationSlug: string, orderId: string): Promise<StorefrontOrder> => {
+    const response = await apiClient.get<StorefrontOrder>(
+      storefrontPath(organizationSlug, `orders/${orderId}/`),
+    );
+    return response.data;
+  },
+  createCustomerOrder: async (
+    organizationSlug: string,
+    payload: StorefrontCheckoutPayload,
+  ): Promise<StorefrontOrder> => {
+    const response = await apiClient.post<StorefrontOrder>(
+      storefrontPath(organizationSlug, 'orders/'),
+      payload,
+    );
+    return response.data;
+  },
+};
+
+export function storefrontPath(organizationSlug: string, path: string): string {
+  const normalizedPath = path.replace(/^\/+/, '');
+  return `/storefront/${organizationSlug}/${normalizedPath}`;
+}
 
 export function organizationPath(organizationId: string, path: string): string {
   const normalizedPath = path.replace(/^\/+/, '');

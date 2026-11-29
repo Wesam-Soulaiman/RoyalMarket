@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from uuid import UUID
 
+import structlog
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
@@ -34,6 +35,8 @@ from apps.organizations.models import Branch, Organization, Warehouse
 MONEY_STEP = Decimal("0.01")
 RATE_STEP = Decimal("0.0001")
 QUANTITY_STEP = Decimal("0.001")
+
+logger = structlog.get_logger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -448,6 +451,20 @@ def _create_status_event(
     event.full_clean()
     event.save(force_insert=True)
 
+    def enqueue_push_notification() -> None:
+        try:
+            from apps.notifications.services import enqueue_order_status_notification
+
+            enqueue_order_status_notification(event.id)
+        except Exception:
+            logger.exception(
+                "order_push_notification_enqueue_failed",
+                order_id=str(order.id),
+                status_event_id=str(event.id),
+            )
+
+    transaction.on_commit(enqueue_push_notification)
+
 
 @transaction.atomic
 def create_order(
@@ -470,6 +487,10 @@ def create_order(
         .first()
     )
     if existing is not None:
+        if existing.customer_id != customer.id:
+            raise ValidationError(
+                {"idempotency_key": "This checkout key belongs to another customer."}
+            )
         return existing
     locked_organization = Organization.objects.select_for_update().get(pk=organization.pk)
     existing = (
@@ -479,6 +500,10 @@ def create_order(
         .first()
     )
     if existing is not None:
+        if existing.customer_id != customer.id:
+            raise ValidationError(
+                {"idempotency_key": "This checkout key belongs to another customer."}
+            )
         return existing
     _validate_actor(locked_organization, performed_by)
     customer = (

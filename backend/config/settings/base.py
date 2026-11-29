@@ -48,6 +48,7 @@ LOCAL_APPS = [
     "apps.common.apps.CommonConfig",
     "apps.delivery.apps.DeliveryConfig",
     "apps.inventory.apps.InventoryConfig",
+    "apps.notifications.apps.NotificationsConfig",
     "apps.orders.apps.OrdersConfig",
     "apps.organizations.apps.OrganizationsConfig",
     "apps.procurement.apps.ProcurementConfig",
@@ -129,6 +130,11 @@ CELERY_BROKER_URL = env("CELERY_BROKER_URL", default=REDIS_URL)
 CELERY_RESULT_BACKEND = env("CELERY_RESULT_BACKEND", default=REDIS_URL)
 CELERY_TASK_TRACK_STARTED = True
 CELERY_TASK_TIME_LIMIT = env.int("CELERY_TASK_TIME_LIMIT", default=30 * 60)
+
+FCM_ENABLED = env.bool("FCM_ENABLED", default=False)
+FIREBASE_PROJECT_ID = env("FIREBASE_PROJECT_ID", default="")
+STOREFRONT_PUBLIC_URL = env("STOREFRONT_PUBLIC_URL", default="http://localhost:5174").rstrip("/")
+PUSH_REGISTRATION_STALE_DAYS = env.int("PUSH_REGISTRATION_STALE_DAYS", default=90)
 CELERY_TASK_SOFT_TIME_LIMIT = env.int("CELERY_TASK_SOFT_TIME_LIMIT", default=25 * 60)
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
@@ -233,6 +239,7 @@ SPECTACULAR_SETTINGS = {
         "StockCountStatusEnum": "apps.inventory.models.StockCountSession.Status",
         "PurchaseInvoiceStatusEnum": "apps.procurement.models.PurchaseInvoice.Status",
         "OrderStatusEnum": "apps.orders.models.Order.Status",
+        "SalesInvoiceStatusEnum": "apps.orders.models.Invoice.Status",
     },
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,

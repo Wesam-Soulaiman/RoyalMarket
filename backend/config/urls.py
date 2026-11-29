@@ -11,6 +11,22 @@ urlpatterns = [
     path("health/", include("apps.common.urls")),
     path("api/v1/auth/", include("apps.accounts.api.urls")),
     path(
+        "api/v1/storefront/<slug:organization_slug>/account/",
+        include("apps.accounts.api.storefront_urls"),
+    ),
+    path(
+        "api/v1/storefront/<slug:organization_slug>/",
+        include("apps.notifications.api.storefront_urls"),
+    ),
+    path(
+        "api/v1/storefront/<slug:organization_slug>/",
+        include("apps.orders.api.storefront_urls"),
+    ),
+    path(
+        "api/v1/storefront/<slug:organization_slug>/",
+        include("apps.catalog.api.storefront_urls"),
+    ),
+    path(
         "api/v1/organizations/<uuid:organization_id>/access/",
         include("apps.access_control.api.urls"),
     ),

@@ -191,6 +191,58 @@ def test_create_order_reserves_stock_snapshots_price_and_is_idempotent() -> None
         == 1
     )
 
+    other_user = User.objects.create_user(
+        phone_number="+963955550002",
+        full_name="Other Customer",
+    )
+    other_customer, _created = get_or_create_customer_profile(
+        user=other_user,
+        organization=store.organization,
+    )
+    with pytest.raises(ValidationError, match="checkout key belongs to another customer"):
+        create_order(
+            organization=store.organization,
+            branch=store.branch,
+            warehouse=store.warehouse,
+            customer=other_customer,
+            lines=(OrderLineInput(variant_id=variant.id, quantity=Decimal("1.000")),),
+            idempotency_key=idempotency_key,
+        )
+
+
+@pytest.mark.django_db
+def test_push_enqueue_failure_never_rolls_back_order(
+    monkeypatch: pytest.MonkeyPatch,
+    django_capture_on_commit_callbacks: Any,
+) -> None:
+    store = _store()
+    variant = _variant(store)
+    balance = InventoryBalance.objects.get(warehouse=store.warehouse, variant=variant)
+    set_opening_balance(balance, quantity="3", reason="Opening stock")
+    customer = _customer(store, _zone(store))
+    set_active_exchange_rate(organization=store.organization, usd_to_syp="15000")
+
+    def fail_enqueue(_status_event_id: object) -> None:
+        raise RuntimeError("simulated push provider outage")
+
+    monkeypatch.setattr(
+        "apps.notifications.services.enqueue_order_status_notification",
+        fail_enqueue,
+    )
+    with django_capture_on_commit_callbacks(execute=True):
+        order = create_order(
+            organization=store.organization,
+            branch=store.branch,
+            warehouse=store.warehouse,
+            customer=customer,
+            lines=(OrderLineInput(variant_id=variant.id, quantity=Decimal("1")),),
+            idempotency_key=uuid4(),
+        )
+
+    balance.refresh_from_db()
+    assert Order.objects.filter(pk=order.id).exists()
+    assert balance.reserved == Decimal("1.000")
+
 
 @pytest.mark.django_db
 def test_accept_preserves_reservation_and_reject_or_cancel_releases_once() -> None:

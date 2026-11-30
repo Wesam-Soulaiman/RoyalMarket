@@ -91,7 +91,7 @@ export default function OrderPickingDialog({
   const hasUnsavedChanges = currentOrder.lines.some((line) => {
     const entry = draft[line.id];
     return (
-      entry?.quantity !== (line.fulfilled_quantity ?? line.requested_quantity) ||
+      Number(entry?.quantity) !== Number(line.fulfilled_quantity ?? line.requested_quantity) ||
       entry?.reason.trim() !== line.adjustment_reason
     );
   });
@@ -123,6 +123,8 @@ export default function OrderPickingDialog({
             return (
               <Stack
                 key={line.id}
+                data-testid="picking-line"
+                data-variant-id={line.variant_id}
                 direction={{ xs: 'column', md: 'row' }}
                 spacing={1.5}
                 sx={{

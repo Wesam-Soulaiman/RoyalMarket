@@ -445,6 +445,52 @@ def test_actual_weight_can_increase_only_when_stock_is_available() -> None:
 
 
 @pytest.mark.django_db
+def test_ready_invoice_allows_blank_variant_identifiers() -> None:
+    store = _store()
+    variant = _variant(store)
+    variant.sku = ""
+    variant.barcode = ""
+    variant.full_clean()
+    variant.save(update_fields=("sku", "barcode", "updated_at"))
+    balance = InventoryBalance.objects.get(warehouse=store.warehouse, variant=variant)
+    set_opening_balance(balance, quantity="3", reason="Opening stock")
+    zone = _zone(store)
+    customer = _customer(store, zone)
+    employee = _employee(store)
+    set_active_exchange_rate(organization=store.organization, usd_to_syp="15000")
+    order = create_order(
+        organization=store.organization,
+        branch=store.branch,
+        warehouse=store.warehouse,
+        customer=customer,
+        lines=(OrderLineInput(variant_id=variant.id, quantity=Decimal("1")),),
+        idempotency_key=uuid4(),
+    )
+    order = start_order_picking(
+        accept_order(order, performed_by=employee),
+        performed_by=employee,
+    )
+    line = order.lines.get()
+    review_order_lines(
+        order,
+        lines=(
+            OrderLineReviewInput(
+                line_id=line.id,
+                fulfilled_quantity=Decimal("1"),
+            ),
+        ),
+        performed_by=employee,
+    )
+
+    ready, invoice = mark_order_ready(order, performed_by=employee)
+
+    assert ready.status == Order.Status.READY
+    invoice_line = invoice.lines.get()
+    assert invoice_line.sku == ""
+    assert invoice_line.barcode == ""
+
+
+@pytest.mark.django_db
 def test_orders_api_settings_create_accept_reject_and_customers() -> None:
     call_command("seed_permissions", stdout=StringIO())
     store = _store()

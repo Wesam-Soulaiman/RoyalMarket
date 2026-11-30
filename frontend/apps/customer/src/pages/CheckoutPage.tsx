@@ -109,7 +109,7 @@ function CheckoutFlow({
   const checkoutError = apiError
     ? apiError.fields.subtotal_syp?.length
       ? t('checkout.minimumNotMetServer')
-      : apiError.fields.lines?.length
+      : apiError.fields.lines?.length || apiError.fields.reserved?.length
         ? t('checkout.productsChanged')
         : apiError.fields.customer?.length
           ? t('checkout.addressRequired')

@@ -17,6 +17,8 @@ from apps.access_control.services import (
 )
 from apps.accounts.models import EmployeeProfile, User
 from apps.accounts.services.profiles import create_employee_profile, get_or_create_customer_profile
+from apps.inventory.models import InventoryBalance
+from apps.inventory.services import adjust_on_hand
 from apps.orders.models import DeliveryZone
 from apps.orders.services import upsert_customer_address
 from apps.organizations.models import Branch, Organization
@@ -107,6 +109,23 @@ class Command(BaseCommand):
             organization_slug=organization_slug,
             stdout=StringIO(),
         )
+        inventory_adjustments = 0
+        balances = InventoryBalance.objects.filter(
+            organization=organization,
+            warehouse__is_active=True,
+            variant__is_active=True,
+            variant__product__is_active=True,
+        ).order_by("variant__product__sort_order", "variant__sort_order", "id")
+        for balance in balances:
+            if balance.available >= Decimal("50.000"):
+                continue
+            adjust_on_hand(
+                balance,
+                new_on_hand=balance.reserved + Decimal("100.000"),
+                reason="E2E test stock threshold",
+                performed_by=admin,
+            )
+            inventory_adjustments += 1
 
         customer_user, customer_user_created = _ensure_test_user(
             phone_number=E2E_CUSTOMER_PHONE,
@@ -162,7 +181,8 @@ class Command(BaseCommand):
             self.style.SUCCESS(
                 f"E2E seed complete for '{organization_slug}': "
                 f"{users_created} users created, {profiles_created} profiles created, "
-                f"{roles_created} roles created."
+                f"{roles_created} roles created, "
+                f"{inventory_adjustments} inventory balances replenished."
             )
         )
 

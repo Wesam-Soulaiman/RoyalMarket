@@ -1,4 +1,5 @@
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
+import DocumentScannerOutlinedIcon from '@mui/icons-material/DocumentScannerOutlined';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
@@ -44,6 +45,7 @@ import {
   flattenCategoryTree,
 } from '@/features/catalog/categories/categoryTree';
 import ProductFormDialog from '@/features/catalog/products/ProductFormDialog';
+import ProductSpreadsheetDialog from '@/features/catalog/products/ProductSpreadsheetDialog';
 import {
   formatProductPrice,
   getDefaultVariant,
@@ -63,6 +65,8 @@ export default function ProductsPage() {
   const membership = user ? resolveMembership(user, selectedOrganizationId) : null;
   const organizationId = membership?.organization.id ?? '';
   const canManage = hasPermission(membership, 'catalog.manage');
+  const canImport = hasPermission(membership, 'products.import');
+  const canBulkUpdate = hasPermission(membership, 'products.bulk_update');
   const isArabic = i18n.resolvedLanguage !== 'en';
   const language = isArabic ? 'ar' : 'en';
   const [page, setPage] = useState(1);
@@ -73,6 +77,7 @@ export default function ProductsPage() {
   const [brandId, setBrandId] = useState('');
   const [formProduct, setFormProduct] = useState<Product | null | 'new'>(null);
   const [statusTarget, setStatusTarget] = useState<Product | null>(null);
+  const [spreadsheetOpen, setSpreadsheetOpen] = useState(false);
 
   const productQuery = useQuery({
     queryKey: productListQueryKey(
@@ -161,16 +166,30 @@ export default function ProductsPage() {
             </Typography>
           </Box>
         </Stack>
-        {canManage ? (
-          <Button
-            variant="contained"
-            startIcon={<AddRoundedIcon />}
-            onClick={() => setFormProduct('new')}
-            sx={{ alignSelf: { xs: 'stretch', md: 'flex-start' } }}
-          >
-            {t('addProduct')}
-          </Button>
-        ) : null}
+        <Stack
+          direction={{ xs: 'column', sm: 'row' }}
+          spacing={1}
+          sx={{ alignSelf: { xs: 'stretch', md: 'flex-start' } }}
+        >
+          {canImport || canBulkUpdate ? (
+            <Button
+              variant="outlined"
+              startIcon={<DocumentScannerOutlinedIcon />}
+              onClick={() => setSpreadsheetOpen(true)}
+            >
+              {t('excel.open')}
+            </Button>
+          ) : null}
+          {canManage ? (
+            <Button
+              variant="contained"
+              startIcon={<AddRoundedIcon />}
+              onClick={() => setFormProduct('new')}
+            >
+              {t('addProduct')}
+            </Button>
+          ) : null}
+        </Stack>
       </Stack>
 
       {!canManage ? <Alert severity="info">{t('readOnlyHint')}</Alert> : null}
@@ -500,6 +519,15 @@ export default function ProductsPage() {
           organizationId={organizationId}
           {...(formProduct === 'new' ? {} : { product: formProduct })}
           onClose={() => setFormProduct(null)}
+        />
+      ) : null}
+
+      {spreadsheetOpen ? (
+        <ProductSpreadsheetDialog
+          organizationId={organizationId}
+          canBulkUpdate={canBulkUpdate}
+          canImport={canImport}
+          onClose={() => setSpreadsheetOpen(false)}
         />
       ) : null}
 

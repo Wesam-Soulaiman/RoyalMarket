@@ -51,6 +51,10 @@ POST  /api/v1/organizations/{organization_id}/catalog/products/
 GET   /api/v1/organizations/{organization_id}/catalog/products/{product_id}/
 PATCH /api/v1/organizations/{organization_id}/catalog/products/{product_id}/
 PUT   /api/v1/organizations/{organization_id}/catalog/products/{product_id}/status/
+GET   /api/v1/organizations/{organization_id}/catalog/products/bulk-update/
+POST  /api/v1/organizations/{organization_id}/catalog/products/bulk-update/
+GET   /api/v1/organizations/{organization_id}/catalog/products/import/
+POST  /api/v1/organizations/{organization_id}/catalog/products/import/
 ```
 
 تقبل القائمة `page` و`page_size` و`search` و`category_id` و`brand_id` و`is_active`، وتعيد الغلاف القياسي:
@@ -65,6 +69,8 @@ PUT   /api/v1/organizations/{organization_id}/catalog/products/{product_id}/stat
 ```
 
 ينشئ `POST` المنتج وخياراته داخل معاملة واحدة. ويقبل `PATCH` قائمة خيارات كاملة أو جزئية؛ الخيار الذي يحمل `id` يحدث، والخيار دون `id` ينشأ، وعدم إرسال خيار موجود لا يحذفه.
+
+يعيد `GET products/bulk-update/` ملفًا من البيانات الحالية مع إصدارات السجلات، ويستخدم `POST` الملف نفسه للمعاينة أو الاعتماد بحسب حقل `apply`. أما `GET products/import/` فيعيد قالب المنتجات الجديدة، ويعاينه أو يعتمده `POST`. تستخدم العمليتان `multipart/form-data`، ولا تنفذان كتابة جزئية عند وجود صف خاطئ. تتطلبان على الترتيب `products.bulk_update` و`products.import`.
 
 ## الأجزاء التالية داخل مرحلة المنتجات
 

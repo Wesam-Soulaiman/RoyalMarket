@@ -1,5 +1,6 @@
 from django.urls import path
 
+from apps.catalog.api.spreadsheet_views import ProductBulkUpdateView, ProductExcelImportView
 from apps.catalog.api.views import (
     BrandDetailView,
     BrandListCreateView,
@@ -43,6 +44,16 @@ urlpatterns = [
         name="brand-status",
     ),
     path("products/", ProductListCreateView.as_view(), name="product-list"),
+    path(
+        "products/bulk-update/",
+        ProductBulkUpdateView.as_view(),
+        name="product-bulk-update",
+    ),
+    path(
+        "products/import/",
+        ProductExcelImportView.as_view(),
+        name="product-excel-import",
+    ),
     path(
         "products/<uuid:product_id>/",
         ProductDetailView.as_view(),

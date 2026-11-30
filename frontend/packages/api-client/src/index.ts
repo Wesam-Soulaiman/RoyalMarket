@@ -323,6 +323,44 @@ export interface Product {
   updated_at: string;
 }
 
+export interface ProductSpreadsheetChange {
+  field: string;
+  before: string | null;
+  after: string | null;
+}
+
+export type ProductSpreadsheetRowStatus = 'ready' | 'changed' | 'unchanged' | 'error';
+
+export interface ProductSpreadsheetRow {
+  row_number: number;
+  status: ProductSpreadsheetRowStatus;
+  identifier: string;
+  product_name: string;
+  variant_name: string;
+  warehouse_code: string;
+  changes: ProductSpreadsheetChange[];
+  errors: string[];
+}
+
+export interface ProductSpreadsheetSummary {
+  total_rows: number;
+  changed_rows?: number;
+  unchanged_rows?: number;
+  error_rows: number;
+  price_changes?: number;
+  stock_changes?: number;
+  applied_rows?: number;
+  ready_rows?: number;
+  new_products?: number;
+  new_variants?: number;
+  applied_products?: number;
+}
+
+export interface ProductSpreadsheetResult {
+  summary: ProductSpreadsheetSummary;
+  rows: ProductSpreadsheetRow[];
+}
+
 export interface ProductOptionValueWritePayload {
   id?: string;
   code: string;
@@ -1768,6 +1806,74 @@ export const catalogApi = {
     const response = await apiClient.put<Product>(
       organizationPath(organizationId, `catalog/products/${productId}/status/`),
       { is_active: isActive },
+    );
+    return response.data;
+  },
+  downloadProductBulkUpdateWorkbook: async (organizationId: string): Promise<Blob> => {
+    const response = await apiClient.get<Blob>(
+      organizationPath(organizationId, 'catalog/products/bulk-update/'),
+      { responseType: 'blob' },
+    );
+    return response.data;
+  },
+  previewProductBulkUpdate: async (
+    organizationId: string,
+    file: File,
+  ): Promise<ProductSpreadsheetResult> => {
+    const payload = new FormData();
+    payload.append('file', file);
+    payload.append('apply', 'false');
+    const response = await apiClient.post<ProductSpreadsheetResult>(
+      organizationPath(organizationId, 'catalog/products/bulk-update/'),
+      payload,
+    );
+    return response.data;
+  },
+  applyProductBulkUpdate: async (
+    organizationId: string,
+    file: File,
+    reason: string,
+  ): Promise<ProductSpreadsheetResult> => {
+    const payload = new FormData();
+    payload.append('file', file);
+    payload.append('apply', 'true');
+    payload.append('reason', reason);
+    const response = await apiClient.post<ProductSpreadsheetResult>(
+      organizationPath(organizationId, 'catalog/products/bulk-update/'),
+      payload,
+    );
+    return response.data;
+  },
+  downloadProductImportTemplate: async (organizationId: string): Promise<Blob> => {
+    const response = await apiClient.get<Blob>(
+      organizationPath(organizationId, 'catalog/products/import/'),
+      { responseType: 'blob' },
+    );
+    return response.data;
+  },
+  previewProductImport: async (
+    organizationId: string,
+    file: File,
+  ): Promise<ProductSpreadsheetResult> => {
+    const payload = new FormData();
+    payload.append('file', file);
+    payload.append('apply', 'false');
+    const response = await apiClient.post<ProductSpreadsheetResult>(
+      organizationPath(organizationId, 'catalog/products/import/'),
+      payload,
+    );
+    return response.data;
+  },
+  applyProductImport: async (
+    organizationId: string,
+    file: File,
+  ): Promise<ProductSpreadsheetResult> => {
+    const payload = new FormData();
+    payload.append('file', file);
+    payload.append('apply', 'true');
+    const response = await apiClient.post<ProductSpreadsheetResult>(
+      organizationPath(organizationId, 'catalog/products/import/'),
+      payload,
     );
     return response.data;
   },

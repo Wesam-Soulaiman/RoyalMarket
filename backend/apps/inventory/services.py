@@ -141,6 +141,8 @@ def set_opening_balance(
     *,
     quantity: Decimal | int | str,
     reason: str,
+    performed_by: EmployeeProfile | None = None,
+    audit_context: AuditContext | None = None,
 ) -> tuple[InventoryBalance, StockMovement] | None:
     normalized_quantity = _quantity(quantity, "quantity")
     if balance.on_hand != 0 or balance.reserved != 0 or normalized_quantity == 0:
@@ -150,6 +152,8 @@ def set_opening_balance(
         movement_type=StockMovement.Type.OPENING,
         on_hand_delta=normalized_quantity,
         reason=reason,
+        performed_by=performed_by,
+        audit_context=audit_context,
     )
 
 

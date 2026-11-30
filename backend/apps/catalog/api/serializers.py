@@ -406,3 +406,26 @@ class ProductUpdateSerializer(serializers.Serializer[Any]):
     sort_order = serializers.IntegerField(required=False, min_value=0)
     options = ProductOptionWriteSerializer(many=True, required=False)
     variants = ProductVariantWriteSerializer(many=True, required=False, allow_empty=False)
+
+
+class ProductExcelImportSerializer(serializers.Serializer[Any]):
+    file = serializers.FileField(write_only=True)
+    apply = serializers.BooleanField(required=False, default=False)
+
+    def validate_file(self, value: Any) -> Any:
+        if not str(value.name).lower().endswith(".xlsx"):
+            raise serializers.ValidationError("Upload an .xlsx file.")
+        if int(value.size) > 5 * 1024 * 1024:
+            raise serializers.ValidationError("The Excel file must be 5 MB or smaller.")
+        return value
+
+
+class ProductBulkUpdateSerializer(ProductExcelImportSerializer):
+    reason = serializers.CharField(required=False, allow_blank=True, max_length=500)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if attrs.get("apply") and len(str(attrs.get("reason", "")).strip()) < 3:
+            raise serializers.ValidationError(
+                {"reason": "Provide a reason of at least 3 characters before applying changes."}
+            )
+        return attrs

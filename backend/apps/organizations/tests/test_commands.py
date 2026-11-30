@@ -8,6 +8,7 @@ from apps.accounts.models import CustomerProfile, EmployeeProfile, User
 from apps.inventory.models import StockMovement
 from apps.orders.models import CustomerAddress
 from apps.organizations.management.commands.seed_e2e import (
+    E2E_ACCESS_ROLE_NAME_EN,
     E2E_ADMIN_CODE,
     E2E_ADMIN_PHONE,
     E2E_CUSTOMER_PHONE,
@@ -47,7 +48,9 @@ def test_e2e_seeder_is_idempotent_and_prepares_dedicated_accounts() -> None:
         ).count(),
         CustomerProfile.objects.count(),
         EmployeeProfile.objects.filter(employee_code__in=(E2E_ADMIN_CODE, E2E_DRIVER_CODE)).count(),
-        Role.objects.filter(name_en__in=("E2E Administrator", "E2E Delivery Driver")).count(),
+        Role.objects.filter(
+            name_en__in=("E2E Administrator", "E2E Delivery Driver", E2E_ACCESS_ROLE_NAME_EN)
+        ).count(),
         CustomerAddress.objects.filter(customer__user__phone_number=E2E_CUSTOMER_PHONE).count(),
         StockMovement.objects.filter(movement_type=StockMovement.Type.ADMIN_ADJUSTMENT).count(),
     )
@@ -59,14 +62,16 @@ def test_e2e_seeder_is_idempotent_and_prepares_dedicated_accounts() -> None:
         ).count(),
         CustomerProfile.objects.count(),
         EmployeeProfile.objects.filter(employee_code__in=(E2E_ADMIN_CODE, E2E_DRIVER_CODE)).count(),
-        Role.objects.filter(name_en__in=("E2E Administrator", "E2E Delivery Driver")).count(),
+        Role.objects.filter(
+            name_en__in=("E2E Administrator", "E2E Delivery Driver", E2E_ACCESS_ROLE_NAME_EN)
+        ).count(),
         CustomerAddress.objects.filter(customer__user__phone_number=E2E_CUSTOMER_PHONE).count(),
         StockMovement.objects.filter(movement_type=StockMovement.Type.ADMIN_ADJUSTMENT).count(),
     )
 
     assert first_counts == second_counts
     assert first_counts[0] == 3
-    assert first_counts[2:5] == (2, 2, 1)
+    assert first_counts[2:5] == (2, 3, 1)
     assert first_counts[5] > 0
     for phone_number in (E2E_CUSTOMER_PHONE, E2E_ADMIN_PHONE, E2E_DRIVER_PHONE):
         user = User.objects.get(phone_number=phone_number)
@@ -76,6 +81,11 @@ def test_e2e_seeder_is_idempotent_and_prepares_dedicated_accounts() -> None:
     assert EmployeeRole.objects.filter(
         employee__employee_code=E2E_ADMIN_CODE,
         role__role_permissions__permission__code="orders.accept",
+        is_active=True,
+    ).exists()
+    assert Role.objects.filter(
+        name_en=E2E_ACCESS_ROLE_NAME_EN,
+        role_permissions__permission__code="catalog.view",
         is_active=True,
     ).exists()
     assert EmployeeRole.objects.filter(

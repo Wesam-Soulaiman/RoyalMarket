@@ -28,11 +28,13 @@ E2E_ADMIN_PHONE = "+963944000902"
 E2E_DRIVER_PHONE = "+963944000903"
 E2E_ADMIN_CODE = "E2E-ADMIN"
 E2E_DRIVER_CODE = "E2E-DRIVER"
+E2E_ACCESS_ROLE_NAME_EN = "E2E Access Management"
 E2E_DRIVER_PERMISSIONS = (
     "delivery.view_assigned",
     "delivery.update_status",
     "delivery.collect",
 )
+E2E_ACCESS_ROLE_PERMISSIONS = ("catalog.view",)
 
 
 class Command(BaseCommand):
@@ -174,9 +176,16 @@ class Command(BaseCommand):
         )
         assign_role(employee=driver, role=driver_role)
 
+        _access_role, access_role_created = _ensure_role(
+            organization=organization,
+            name_ar="دور اختبار إدارة الصلاحيات",
+            name_en=E2E_ACCESS_ROLE_NAME_EN,
+            permission_codes=E2E_ACCESS_ROLE_PERMISSIONS,
+        )
+
         users_created = sum((admin_user_created, customer_user_created, driver_user_created))
         profiles_created = sum((admin_created, customer_created, driver_created, address_created))
-        roles_created = sum((admin_role_created, driver_role_created))
+        roles_created = sum((admin_role_created, driver_role_created, access_role_created))
         self.stdout.write(
             self.style.SUCCESS(
                 f"E2E seed complete for '{organization_slug}': "

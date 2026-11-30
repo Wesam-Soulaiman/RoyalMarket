@@ -1117,6 +1117,92 @@ export interface DeliveryListParams {
   driver_id?: string;
 }
 
+export interface AccessPermission {
+  id: string;
+  code: string;
+  module: string;
+  name_ar: string;
+  name_en: string;
+}
+
+export interface AccessRole {
+  id: string;
+  name_ar: string;
+  name_en: string;
+  description_ar: string;
+  description_en: string;
+  is_active: boolean;
+  permission_codes: string[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AccessRoleWritePayload {
+  name_ar: string;
+  name_en: string;
+  description_ar?: string;
+  description_en?: string;
+  permission_codes?: string[];
+}
+
+export interface AccessRoleListParams {
+  page?: number;
+  page_size?: number;
+  search?: string;
+  is_active?: boolean;
+}
+
+export interface AccessEmployee {
+  id: string;
+  employee_code: string;
+  phone_number: string;
+  full_name: string;
+  branch: string | null;
+  branch_name_ar: string | null;
+  branch_name_en: string | null;
+  job_title_ar: string;
+  job_title_en: string;
+  is_active: boolean;
+  hired_at: string | null;
+  created_at: string;
+}
+
+export interface AccessEmployeeCreatePayload {
+  phone_number: string;
+  full_name: string;
+  employee_code: string;
+  job_title_ar?: string;
+  job_title_en?: string;
+  hired_at?: string | null;
+}
+
+export interface AccessEmployeeUpdatePayload {
+  employee_code?: string;
+  job_title_ar?: string;
+  job_title_en?: string;
+  hired_at?: string | null;
+}
+
+export interface AccessEmployeeListParams {
+  page?: number;
+  page_size?: number;
+  search?: string;
+  is_active?: boolean;
+}
+
+export interface AccessEmployeeRole {
+  id: string;
+  employee: string;
+  role: string;
+  role_name_ar: string;
+  role_name_en: string;
+  assigned_by_phone: string;
+  is_active: boolean;
+  expires_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface PaginatedResponse<T> {
   count: number;
   next: string | null;
@@ -1365,6 +1451,156 @@ export const authApi = {
   logout: async () => {
     await apiClient.post('/auth/logout/');
     csrfToken = null;
+  },
+};
+
+export const accessControlApi = {
+  getPermissions: async (
+    organizationId: string,
+    params: { page?: number; page_size?: number; module?: string } = {},
+  ): Promise<PaginatedResponse<AccessPermission>> => {
+    const response = await apiClient.get<PaginatedResponse<AccessPermission>>(
+      organizationPath(organizationId, 'access/permissions/'),
+      { params },
+    );
+    return response.data;
+  },
+  getRoles: async (
+    organizationId: string,
+    params: AccessRoleListParams = {},
+  ): Promise<PaginatedResponse<AccessRole>> => {
+    const response = await apiClient.get<PaginatedResponse<AccessRole>>(
+      organizationPath(organizationId, 'access/roles/'),
+      { params },
+    );
+    return response.data;
+  },
+  createRole: async (
+    organizationId: string,
+    payload: AccessRoleWritePayload,
+  ): Promise<AccessRole> => {
+    const response = await apiClient.post<AccessRole>(
+      organizationPath(organizationId, 'access/roles/'),
+      payload,
+    );
+    return response.data;
+  },
+  updateRole: async (
+    organizationId: string,
+    roleId: string,
+    payload: Omit<AccessRoleWritePayload, 'permission_codes'>,
+  ): Promise<AccessRole> => {
+    const response = await apiClient.patch<AccessRole>(
+      organizationPath(organizationId, `access/roles/${roleId}/`),
+      payload,
+    );
+    return response.data;
+  },
+  setRolePermissions: async (
+    organizationId: string,
+    roleId: string,
+    permissionCodes: string[],
+  ): Promise<AccessRole> => {
+    const response = await apiClient.put<AccessRole>(
+      organizationPath(organizationId, `access/roles/${roleId}/permissions/`),
+      { permission_codes: permissionCodes },
+    );
+    return response.data;
+  },
+  setRoleActive: async (
+    organizationId: string,
+    roleId: string,
+    isActive: boolean,
+  ): Promise<AccessRole> => {
+    const response = await apiClient.put<AccessRole>(
+      organizationPath(organizationId, `access/roles/${roleId}/status/`),
+      { is_active: isActive },
+    );
+    return response.data;
+  },
+  copyRole: async (
+    organizationId: string,
+    roleId: string,
+    payload: Omit<AccessRoleWritePayload, 'permission_codes'>,
+  ): Promise<AccessRole> => {
+    const response = await apiClient.post<AccessRole>(
+      organizationPath(organizationId, `access/roles/${roleId}/copy/`),
+      payload,
+    );
+    return response.data;
+  },
+  getEmployees: async (
+    organizationId: string,
+    params: AccessEmployeeListParams = {},
+  ): Promise<PaginatedResponse<AccessEmployee>> => {
+    const response = await apiClient.get<PaginatedResponse<AccessEmployee>>(
+      organizationPath(organizationId, 'access/employees/'),
+      { params },
+    );
+    return response.data;
+  },
+  createEmployee: async (
+    organizationId: string,
+    payload: AccessEmployeeCreatePayload,
+  ): Promise<AccessEmployee> => {
+    const response = await apiClient.post<AccessEmployee>(
+      organizationPath(organizationId, 'access/employees/'),
+      payload,
+    );
+    return response.data;
+  },
+  updateEmployee: async (
+    organizationId: string,
+    employeeId: string,
+    payload: AccessEmployeeUpdatePayload,
+  ): Promise<AccessEmployee> => {
+    const response = await apiClient.patch<AccessEmployee>(
+      organizationPath(organizationId, `access/employees/${employeeId}/`),
+      payload,
+    );
+    return response.data;
+  },
+  setEmployeeActive: async (
+    organizationId: string,
+    employeeId: string,
+    isActive: boolean,
+  ): Promise<AccessEmployee> => {
+    const response = await apiClient.put<AccessEmployee>(
+      organizationPath(organizationId, `access/employees/${employeeId}/status/`),
+      { is_active: isActive },
+    );
+    return response.data;
+  },
+  getEmployeeRoles: async (
+    organizationId: string,
+    employeeId: string,
+  ): Promise<PaginatedResponse<AccessEmployeeRole>> => {
+    const response = await apiClient.get<PaginatedResponse<AccessEmployeeRole>>(
+      organizationPath(organizationId, `access/employees/${employeeId}/roles/`),
+      { params: { page_size: 100 } },
+    );
+    return response.data;
+  },
+  assignEmployeeRole: async (
+    organizationId: string,
+    employeeId: string,
+    roleId: string,
+    expiresAt: string | null,
+  ): Promise<AccessEmployeeRole> => {
+    const response = await apiClient.post<AccessEmployeeRole>(
+      organizationPath(organizationId, `access/employees/${employeeId}/roles/`),
+      { role_id: roleId, expires_at: expiresAt },
+    );
+    return response.data;
+  },
+  revokeEmployeeRole: async (
+    organizationId: string,
+    employeeId: string,
+    assignmentId: string,
+  ): Promise<void> => {
+    await apiClient.delete(
+      organizationPath(organizationId, `access/employees/${employeeId}/roles/${assignmentId}/`),
+    );
   },
 };
 

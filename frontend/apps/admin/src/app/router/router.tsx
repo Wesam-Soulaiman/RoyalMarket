@@ -23,6 +23,8 @@ const SuppliersPage = lazy(() => import('@/features/procurement/SuppliersPage'))
 const PurchasesPage = lazy(() => import('@/features/procurement/PurchasesPage'));
 const OrdersPage = lazy(() => import('@/features/orders/OrdersPage'));
 const DeliveryPage = lazy(() => import('@/features/delivery/DeliveryPage'));
+const EmployeesPage = lazy(() => import('@/features/access/EmployeesPage'));
+const RolesPage = lazy(() => import('@/features/access/RolesPage'));
 const OtpPasswordPage = lazy(() => import('@/features/auth/OtpPasswordPage'));
 const PlaceholderPage = lazy(() => import('@/features/shared/PlaceholderPage'));
 const NotFoundPage = lazy(() => import('@/features/shared/NotFoundPage'));
@@ -125,7 +127,7 @@ export const router = createBrowserRouter([
                 children: [
                   {
                     path: '/access/employees',
-                    element: lazyPage(<PlaceholderPage titleKey="employees" />),
+                    element: lazyPage(<EmployeesPage />),
                   },
                 ],
               },
@@ -134,7 +136,7 @@ export const router = createBrowserRouter([
                 children: [
                   {
                     path: '/access/roles',
-                    element: lazyPage(<PlaceholderPage titleKey="roles" />),
+                    element: lazyPage(<RolesPage />),
                   },
                 ],
               },

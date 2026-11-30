@@ -1203,6 +1203,39 @@ export interface AccessEmployeeRole {
   updated_at: string;
 }
 
+export type AuditSource = 'api' | 'admin' | 'system' | 'worker';
+
+export interface AuditLogEntry {
+  id: string;
+  actor: string | null;
+  actor_employee_code: string;
+  actor_name: string;
+  action: string;
+  resource_type: string;
+  resource_id: string;
+  old_values: Record<string, unknown>;
+  new_values: Record<string, unknown>;
+  metadata: Record<string, unknown>;
+  source: AuditSource;
+  request_id: string | null;
+  ip_address: string | null;
+  user_agent: string;
+  created_at: string;
+}
+
+export interface AuditLogListParams {
+  page?: number;
+  page_size?: number;
+  search?: string;
+  action?: string;
+  resource_type?: string;
+  resource_id?: string;
+  actor_id?: string;
+  event_source?: AuditSource;
+  created_from?: string;
+  created_to?: string;
+}
+
 export interface PaginatedResponse<T> {
   count: number;
   next: string | null;
@@ -1601,6 +1634,19 @@ export const accessControlApi = {
     await apiClient.delete(
       organizationPath(organizationId, `access/employees/${employeeId}/roles/${assignmentId}/`),
     );
+  },
+};
+
+export const auditApi = {
+  getLogs: async (
+    organizationId: string,
+    params: AuditLogListParams = {},
+  ): Promise<PaginatedResponse<AuditLogEntry>> => {
+    const response = await apiClient.get<PaginatedResponse<AuditLogEntry>>(
+      organizationPath(organizationId, 'audit/'),
+      { params },
+    );
+    return response.data;
   },
 };
 

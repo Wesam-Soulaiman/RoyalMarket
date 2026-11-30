@@ -43,6 +43,31 @@ export default async function globalSetup(): Promise<void> {
         stdio: 'inherit',
       },
     );
+    execFileSync(
+      'docker',
+      [
+        'compose',
+        '-f',
+        'compose.yaml',
+        '-f',
+        'compose.dev.yaml',
+        'exec',
+        '-T',
+        'backend',
+        'uv',
+        'run',
+        '--frozen',
+        'python',
+        'manage.py',
+        'seed_audit',
+        '--organization-slug=royal-market',
+      ],
+      {
+        cwd: repositoryRoot,
+        env: process.env,
+        stdio: 'inherit',
+      },
+    );
   } catch (error) {
     throw new Error(
       'Unable to prepare E2E data. Start the development stack with Docker Compose Watch, ' +

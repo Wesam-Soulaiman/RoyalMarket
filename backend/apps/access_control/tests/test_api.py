@@ -467,6 +467,7 @@ def test_audit_api_is_paginated_filtered_and_tenant_scoped() -> None:
     manager, _manager_role = _manager(store)
     local_event = record_audit_event(
         organization=store.organization,
+        actor=manager,
         action="orders.order.cancelled",
         resource_type="orders.order",
         resource_id=uuid4(),
@@ -484,11 +485,28 @@ def test_audit_api_is_paginated_filtered_and_tenant_scoped() -> None:
         kwargs={"organization_id": store.organization.id},
     )
 
-    response = client.get(url, {"action": "orders.order.cancelled"})
+    response = client.get(
+        url,
+        {
+            "search": "orders.order",
+            "action": "ORDERS.ORDER.CANCELLED",
+            "event_source": "system",
+        },
+    )
 
     assert response.status_code == 200
     assert response.json()["count"] == 1
     assert response.json()["results"][0]["id"] == str(local_event.id)
+    assert response.json()["results"][0]["actor_name"] == manager.user.full_name
+
+    invalid_range = client.get(
+        url,
+        {
+            "created_from": "2026-11-30T12:00:00Z",
+            "created_to": "2026-11-29T12:00:00Z",
+        },
+    )
+    assert invalid_range.status_code == 400
 
 
 @pytest.mark.django_db

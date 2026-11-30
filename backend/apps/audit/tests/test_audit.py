@@ -52,6 +52,20 @@ def _seed_permissions() -> None:
 
 
 @pytest.mark.django_db
+def test_seed_audit_is_idempotent() -> None:
+    store = _store("royal-market")
+
+    call_command("seed_audit", stdout=StringIO())
+    call_command("seed_audit", stdout=StringIO())
+
+    assert AuditLog.objects.filter(
+        organization=store.organization,
+        action="system.audit.demo_created",
+        resource_id="royalmarket-audit-demo",
+    ).count() == 1
+
+
+@pytest.mark.django_db
 def test_records_context_actor_snapshot_and_json_safe_values() -> None:
     store = _store("royal-market")
     employee = _employee(store, 1)

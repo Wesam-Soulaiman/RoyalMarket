@@ -103,6 +103,16 @@ docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen 
 
 يشغّل `seed_notifications` بذور الطلبات المطلوبة أولًا، ثم ينشئ FID تجريبيًا معطلًا وإشعارًا بحالة `disabled`. لا يرسل الأمر رسالة حقيقية، ولا يفعّل الجهاز، ويستخدم مفاتيح ثابتة لذلك يعيد التشغيل دون تكرار أي سجل.
 
+## سجل نشاط تجريبي
+
+لإنشاء حدث نظام واحد يمكن استخدامه للتحقق من البحث والفلاتر ونافذة التفاصيل في صفحة سجل النشاط:
+
+```powershell
+docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_audit --organization-slug=royal-market
+```
+
+ينشئ `seed_audit` حدثًا واحدًا ثابتًا باسم `system.audit.demo_created` ومن دون موظف منفذ لأنه يمثل عملية نظام. يتحقق الأمر من وجود الحدث قبل إنشائه، ولا يحذف سجلًا ولا يعدله لأن سجل النشاط Append-only. يستدعيه إعداد Playwright تلقائيًا لضمان وجود سجل معروف لاختبار الواجهة.
+
 ## بيانات اختبارات End-to-End
 
 يجهز الأمر التالي حسابات مخصصة للزبون والمدير والسائق، ويمنح الموظفين أدوارًا ديناميكية مناسبة، ويحفظ عنوان الزبون، ويشغّل Seeders الكتالوج والمخزون والطلبات المطلوبة للاختبار:
@@ -166,4 +176,7 @@ docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen 
 
 # جهاز وإشعار Push تجريبيان غير فعالين ومن دون إرسال خارجي
 docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_notifications --organization-slug=royal-market
+
+# حدث نظام تجريبي لسجل النشاط
+docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_audit --organization-slug=royal-market
 ```

@@ -25,8 +25,8 @@ const OrdersPage = lazy(() => import('@/features/orders/OrdersPage'));
 const DeliveryPage = lazy(() => import('@/features/delivery/DeliveryPage'));
 const EmployeesPage = lazy(() => import('@/features/access/EmployeesPage'));
 const RolesPage = lazy(() => import('@/features/access/RolesPage'));
+const AuditPage = lazy(() => import('@/features/audit/AuditPage'));
 const OtpPasswordPage = lazy(() => import('@/features/auth/OtpPasswordPage'));
-const PlaceholderPage = lazy(() => import('@/features/shared/PlaceholderPage'));
 const NotFoundPage = lazy(() => import('@/features/shared/NotFoundPage'));
 
 const lazyPage = (page: React.ReactNode) => (
@@ -145,7 +145,7 @@ export const router = createBrowserRouter([
                 children: [
                   {
                     path: '/system/audit',
-                    element: lazyPage(<PlaceholderPage titleKey="audit" />),
+                    element: lazyPage(<AuditPage />),
                   },
                 ],
               },

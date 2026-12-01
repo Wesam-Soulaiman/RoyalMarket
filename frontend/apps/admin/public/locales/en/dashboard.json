@@ -1,0 +1,77 @@
+{
+  "greeting": "Welcome, {{name}}",
+  "subtitle": "A live operational overview of {{store}}",
+  "noReportPermission": "You can use the available shortcuts, but viewing sales figures requires the sales reports permission.",
+  "loadError": "Dashboard data could not be loaded.",
+  "updatedAt": "Last updated: {{value}}",
+  "cacheHint": "Data refreshes automatically within {{seconds}} seconds",
+  "currency": {
+    "syp": "SYP",
+    "usd": "USD"
+  },
+  "period": {
+    "label": "Reporting period",
+    "today": "Today",
+    "week": "This week",
+    "month": "This month",
+    "custom": "Custom",
+    "from": "From",
+    "to": "To"
+  },
+  "metrics": {
+    "sales": "Delivered sales",
+    "orders": "New orders",
+    "averageOrder": "Average delivered order",
+    "cashCollected": "Cash collected",
+    "deliveredOrders": "{{count}} delivered orders",
+    "activeOrders": "{{count}} active orders now",
+    "completedBasis": "Based on delivered orders",
+    "cashOutstanding": "Uncollected: {{value}}"
+  },
+  "chart": {
+    "title": "Sales and collection activity",
+    "subtitle": "Delivered orders grouped by delivery completion day",
+    "sales": "Sales",
+    "collected": "Collected",
+    "empty": "No delivered sales in this period",
+    "ariaLabel": "Daily sales and cash collection chart"
+  },
+  "orders": {
+    "title": "Order status",
+    "subtitle": "Orders created during the period",
+    "delivered": "Delivered in period",
+    "active": "Active",
+    "cancelled": "Cancelled",
+    "rejected": "Rejected"
+  },
+  "ranking": {
+    "products": "Top-selling products",
+    "categories": "Top-selling categories",
+    "emptyProducts": "No products were sold in this period",
+    "emptyCategories": "No categories were sold in this period"
+  },
+  "inventory": {
+    "title": "Inventory health",
+    "subtitle": "Current state, independent of the period",
+    "tracked": "Tracked variants",
+    "low": "Low stock",
+    "out": "Out of stock",
+    "expiring": "Expiring within 30 days"
+  },
+  "procurement": {
+    "title": "Purchases and suppliers",
+    "subtitle": "Received purchase invoices",
+    "purchases": "Period purchases",
+    "paid": "Paid in period",
+    "periodOutstanding": "Period invoice balance",
+    "totalOutstanding": "Total supplier balance"
+  },
+  "profit": {
+    "title": "Estimated profit",
+    "subtitle": "For delivered orders in the period",
+    "estimatedHint": "Initial estimate — hover for details",
+    "explanation": "Product revenue after discounts minus current purchase costs, excluding delivery fees and operating expenses. It may differ from accounting profit because historical purchase cost is not stored on each order line."
+  },
+  "quickAccess": "Quick access",
+  "quickAccessSubtitle": "Sections available with your permissions"
+}

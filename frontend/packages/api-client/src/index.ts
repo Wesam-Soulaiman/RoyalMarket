@@ -1059,6 +1059,76 @@ export interface OrderSummary {
   reserved_lines: number;
 }
 
+export type ReportPeriodPreset = 'today' | 'week' | 'month' | 'custom';
+
+export interface DashboardReportParams {
+  period: ReportPeriodPreset;
+  date_from?: string;
+  date_to?: string;
+}
+
+export interface DashboardReportPeriod {
+  preset: ReportPeriodPreset;
+  date_from: string;
+  date_to: string;
+  timezone: string;
+}
+
+export interface DashboardSalesMetrics {
+  sales_syp: string;
+  orders_created: number;
+  delivered_orders: number;
+  cancelled_orders: number;
+  rejected_orders: number;
+  active_orders: number;
+  average_order_value_syp: string;
+  cash_collected_syp: string;
+  cash_outstanding_syp: string;
+  estimated_profit_syp: string | null;
+  profit_visible: boolean;
+  profit_is_estimated: boolean;
+}
+
+export interface DashboardInventoryMetrics {
+  tracked_variants: number;
+  low_stock: number;
+  out_of_stock: number;
+  expiring_within_30_days: number;
+}
+
+export interface DashboardProcurementMetrics {
+  purchases_usd: string;
+  paid_usd: string;
+  period_outstanding_usd: string;
+  supplier_outstanding_usd: string;
+}
+
+export interface DashboardDailyMetric {
+  date: string;
+  sales_syp: string;
+  orders_created: number;
+  cash_collected_syp: string;
+}
+
+export interface DashboardRankedMetric {
+  name_ar: string;
+  name_en: string;
+  quantity: string;
+  sales_syp: string;
+}
+
+export interface DashboardReport {
+  period: DashboardReportPeriod;
+  sales: DashboardSalesMetrics;
+  inventory: DashboardInventoryMetrics;
+  procurement: DashboardProcurementMetrics;
+  daily_series: DashboardDailyMetric[];
+  top_products: DashboardRankedMetric[];
+  top_categories: DashboardRankedMetric[];
+  generated_at: string;
+  cache_ttl_seconds: number;
+}
+
 export interface OrderListParams {
   page?: number;
   page_size?: number;
@@ -2370,6 +2440,19 @@ export const ordersApi = {
     const response = await apiClient.put<SalesExchangeRate>(
       organizationPath(organizationId, 'orders/exchange-rate/'),
       { usd_to_syp: usdToSyp },
+    );
+    return response.data;
+  },
+};
+
+export const reportsApi = {
+  getDashboard: async (
+    organizationId: string,
+    params: DashboardReportParams,
+  ): Promise<DashboardReport> => {
+    const response = await apiClient.get<DashboardReport>(
+      organizationPath(organizationId, 'reports/dashboard/'),
+      { params },
     );
     return response.data;
   },

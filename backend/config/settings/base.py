@@ -53,6 +53,7 @@ LOCAL_APPS = [
     "apps.orders.apps.OrdersConfig",
     "apps.organizations.apps.OrganizationsConfig",
     "apps.procurement.apps.ProcurementConfig",
+    "apps.reports.apps.ReportsConfig",
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
@@ -103,6 +104,7 @@ DATABASES = {
 }
 
 REDIS_URL = env("REDIS_URL", default="redis://redis:6379/0")
+REPORT_DASHBOARD_CACHE_TIMEOUT = env.int("REPORT_DASHBOARD_CACHE_TIMEOUT", default=60)
 
 CACHES = {
     "default": {

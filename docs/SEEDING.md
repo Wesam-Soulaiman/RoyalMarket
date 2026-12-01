@@ -179,4 +179,7 @@ docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen 
 
 # حدث نظام تجريبي لسجل النشاط
 docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_audit --organization-slug=royal-market
+
+# بيانات تشغيلية للوحة التقارير مع طلب مسلّم ومحصّل عند توفر إسناد
+docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_reports --organization-slug=royal-market
 ```

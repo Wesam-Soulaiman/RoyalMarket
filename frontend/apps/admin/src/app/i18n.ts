@@ -26,6 +26,7 @@ void i18n
       'employees',
       'roles',
       'audit',
+      'dashboard',
     ],
     load: 'languageOnly',
     interpolation: { escapeValue: false },

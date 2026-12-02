@@ -33,7 +33,10 @@
     "promoEyebrow": "Local delivery",
     "promoTitle": "Shop comfortably from home",
     "promoDescription": "Add what you need to the cart; address and checkout come next.",
-    "promoAction": "Explore products"
+    "promoAction": "Explore products",
+    "bannerPrevious": "Previous banner",
+    "bannerNext": "Next banner",
+    "bannerGoTo": "Show banner {{index}}"
   },
   "catalog": {
     "title": "All products",

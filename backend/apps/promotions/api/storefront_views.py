@@ -1,12 +1,13 @@
 from decimal import Decimal
-from typing import cast
+from typing import Any, cast
 from uuid import UUID
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -18,8 +19,11 @@ from apps.orders.services import OrderLineInput, prepare_order_lines
 from apps.organizations.models import Organization, Warehouse
 from apps.promotions.api.storefront_serializers import (
     StorefrontCheckoutQuoteSerializer,
+    StorefrontMarketingBannerSerializer,
     StorefrontQuoteRequestSerializer,
 )
+from apps.promotions.cache import active_banner_ids
+from apps.promotions.models import MarketingBanner
 from apps.promotions.services import PricingLineInput, calculate_checkout_pricing
 
 
@@ -148,3 +152,32 @@ class StorefrontCheckoutQuoteView(APIView):
             ],
         }
         return Response(StorefrontCheckoutQuoteSerializer(payload).data)
+
+
+class StorefrontMarketingBannerListView(APIView):
+    authentication_classes: list[type[Any]] = []
+    permission_classes = [AllowAny]
+
+    @extend_schema(responses={status.HTTP_200_OK: StorefrontMarketingBannerSerializer(many=True)})
+    def get(self, request: Request, organization_slug: str) -> Response:
+        del request
+        organization = get_object_or_404(
+            Organization,
+            slug=organization_slug.strip().lower(),
+            is_active=True,
+        )
+        ids = active_banner_ids(organization.id)
+        now = timezone.now()
+        banners = (
+            MarketingBanner.objects.filter(
+                id__in=ids,
+                organization=organization,
+                is_active=True,
+                status=MarketingBanner.Status.READY,
+                starts_at__lte=now,
+                ends_at__gt=now,
+            )
+            .select_related("target_category", "target_product")
+            .order_by("sort_order", "-starts_at", "id")
+        )
+        return Response(StorefrontMarketingBannerSerializer(banners, many=True).data)

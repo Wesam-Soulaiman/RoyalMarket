@@ -33,7 +33,10 @@
     "promoEyebrow": "توصيل داخل البلدة",
     "promoTitle": "تسوق براحة من منزلك",
     "promoDescription": "أضف ما تحتاجه إلى السلة وسنكمل العنوان والطلب في الخطوة التالية.",
-    "promoAction": "استكشف المنتجات"
+    "promoAction": "استكشف المنتجات",
+    "bannerPrevious": "البانر السابق",
+    "bannerNext": "البانر التالي",
+    "bannerGoTo": "عرض البانر {{index}}"
   },
   "catalog": {
     "title": "كل المنتجات",

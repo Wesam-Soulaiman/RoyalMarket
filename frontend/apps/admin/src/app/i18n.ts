@@ -28,6 +28,7 @@ void i18n
       'audit',
       'dashboard',
       'promotions',
+      'banners',
     ],
     load: 'languageOnly',
     interpolation: { escapeValue: false },

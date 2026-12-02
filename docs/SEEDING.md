@@ -151,6 +151,16 @@ docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen 
 
 ينشئ الأمر السجلات المفقودة فقط، ولا يعدّل عرضًا أو كوبونًا موجودًا حتى لا يستبدل تغييرات الموظفين. يتطلب وجود موظف فعال في المتجر لتسجيل عملية الإنشاء في سجل النشاط، ويمكن تشغيله أكثر من مرة بأمان. كما يستدعيه `seed_e2e` تلقائيًا لتجهيز بيانات تجربة واجهة العروض والدفع.
 
+## بانرات الصفحة الرئيسية التجريبية
+
+لإنشاء بانر مجدول مرتبط بصفحة العروض، مع نسختي WebP لسطح المكتب والهاتف:
+
+```powershell
+docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_banners --organization-slug=royal-market
+```
+
+يولد الأمر صورة المصدر محليًا، ثم يمررها عبر خط معالجة الصور نفسه المستخدم عند الرفع من لوحة الإدارة. ينشئ البانر المفقود فقط ويحافظ على نصوصه وصورته وإعداداته عند إعادة التشغيل، كما يستدعيه `seed_e2e` تلقائيًا لتجربة صفحة إدارة البانرات وظهورها في متجر الزبون.
+
 ## أوامر التأسيس الحالية
 
 ```powershell
@@ -183,6 +193,9 @@ docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen 
 
 # عرض تلقائي وكوبون تجريبيان
 docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_promotions --organization-slug=royal-market
+
+# بانر رئيسي تجريبي مع نسختي WebP لسطح المكتب والهاتف
+docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_banners --organization-slug=royal-market
 
 # سائق التوصيل والإسناد التجريبي
 docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_delivery --organization-slug=royal-market

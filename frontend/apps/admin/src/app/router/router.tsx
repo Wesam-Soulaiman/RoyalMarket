@@ -27,6 +27,7 @@ const EmployeesPage = lazy(() => import('@/features/access/EmployeesPage'));
 const RolesPage = lazy(() => import('@/features/access/RolesPage'));
 const AuditPage = lazy(() => import('@/features/audit/AuditPage'));
 const PromotionsPage = lazy(() => import('@/features/marketing/PromotionsPage'));
+const BannersPage = lazy(() => import('@/features/marketing/BannersPage'));
 const OtpPasswordPage = lazy(() => import('@/features/auth/OtpPasswordPage'));
 const NotFoundPage = lazy(() => import('@/features/shared/NotFoundPage'));
 
@@ -156,6 +157,10 @@ export const router = createBrowserRouter([
                   {
                     path: '/marketing/promotions',
                     element: lazyPage(<PromotionsPage />),
+                  },
+                  {
+                    path: '/marketing/banners',
+                    element: lazyPage(<BannersPage />),
                   },
                 ],
               },

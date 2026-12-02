@@ -747,7 +747,7 @@ playwright
 - `socket.io-client`: يستبدل بـ WebSocket متوافق مع Django Channels.
 - `crypto-js`: لا يستخدم لحماية Tokens داخل تخزين المتصفح.
 - `FullCalendar`: يؤجل حتى نحتاج جدولة توصيل أو ورديات متقدمة.
-- `react-color`: يضاف فقط إذا احتجنا محرر ألوان للبنرات أو الهوية.
+- `react-color`: غير مطلوب حاليًا؛ تستخدم شاشة البانرات منتقي الألوان الأصلي `input[type=color]` مع حقل Hex متوافق مع Material UI، ويمكن اعتماد مكتبة أوسع لاحقًا إذا احتجنا لوحة ألوان متقدمة.
 - `export-to-csv`: يستخدم للبيانات الصغيرة فقط؛ التقارير الكبيرة يولدها Backend.
 - Next.js: غير معتمد في الإصدار الأول.
 - Redux: غير مطلوب مع React Query وZustand.

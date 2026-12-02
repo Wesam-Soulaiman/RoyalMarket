@@ -327,6 +327,133 @@ input:focus-visible {
   inset-inline-start: 12%;
 }
 
+.banner-carousel {
+  min-height: 310px;
+  position: relative;
+  overflow: hidden;
+  border-radius: 28px;
+  box-shadow: 0 18px 48px rgba(27, 74, 69, 0.1);
+}
+
+.banner-slide {
+  min-height: 310px;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 420ms ease,
+    visibility 420ms ease;
+}
+
+.banner-slide--active {
+  opacity: 1;
+  visibility: visible;
+  z-index: 1;
+}
+
+.banner-slide__media,
+.banner-slide__media img,
+.banner-slide__overlay {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+}
+
+.banner-slide__media img {
+  object-fit: cover;
+}
+
+.banner-slide__overlay {
+  z-index: 1;
+}
+
+.banner-slide__copy {
+  width: min(54%, 610px);
+  min-height: 310px;
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 38px 54px;
+}
+
+.banner-slide__copy h1 {
+  margin: 8px 0 10px;
+  color: inherit;
+  font-size: clamp(2rem, 3.8vw, 3.7rem);
+  font-weight: 900;
+  line-height: 1.12;
+  letter-spacing: -0.05em;
+}
+
+.banner-slide__copy p {
+  max-width: 520px;
+  margin: 0 0 22px;
+  color: inherit;
+  font-size: 1rem;
+  opacity: 0.8;
+}
+
+.banner-slide__copy .MuiButton-root {
+  min-width: 138px;
+  color: white;
+}
+
+.banner-carousel__arrow {
+  position: absolute !important;
+  z-index: 4;
+  top: 50%;
+  width: 42px;
+  height: 42px;
+  transform: translateY(-50%);
+  border: 1px solid rgba(255, 255, 255, 0.72) !important;
+  background: rgba(255, 255, 255, 0.82) !important;
+  box-shadow: 0 8px 22px rgba(24, 58, 55, 0.14);
+  backdrop-filter: blur(8px);
+}
+
+.banner-carousel__arrow--previous {
+  inset-inline-start: 14px;
+}
+
+.banner-carousel__arrow--next {
+  inset-inline-end: 14px;
+}
+
+.banner-carousel__dots {
+  position: absolute;
+  z-index: 4;
+  inset-inline: 0;
+  inset-block-end: 15px;
+  display: flex;
+  justify-content: center;
+  gap: 7px;
+}
+
+.banner-carousel__dots button {
+  width: 9px;
+  height: 9px;
+  padding: 0;
+  border: 0;
+  background: rgba(255, 255, 255, 0.65);
+  border-radius: 999px;
+  box-shadow: 0 1px 5px rgba(26, 61, 58, 0.18);
+  cursor: pointer;
+  transition:
+    width 180ms ease,
+    background 180ms ease;
+}
+
+.banner-carousel__dots button.is-active {
+  width: 28px;
+  background: white;
+}
+
 .store-section {
   margin-block-start: 38px;
 }
@@ -2792,6 +2919,18 @@ input:focus-visible {
     inset-inline-end: -12px;
     inset-block-end: -48px;
   }
+  .banner-carousel,
+  .banner-slide,
+  .banner-slide__copy {
+    min-height: 290px;
+  }
+  .banner-slide__copy {
+    width: 67%;
+    padding: 32px 38px;
+  }
+  .banner-slide__copy h1 {
+    font-size: clamp(1.75rem, 6vw, 2.8rem);
+  }
   .category-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
@@ -3208,6 +3347,37 @@ input:focus-visible {
     height: 215px;
     inset-inline-end: -28px;
     inset-block-end: -42px;
+  }
+  .banner-carousel,
+  .banner-slide,
+  .banner-slide__copy {
+    min-height: 260px;
+  }
+  .banner-carousel {
+    border-radius: 20px;
+  }
+  .banner-slide__copy {
+    width: 78%;
+    padding: 28px 22px 45px;
+  }
+  .banner-slide__copy h1 {
+    margin-block: 5px 8px;
+    font-size: clamp(1.5rem, 8vw, 2.15rem);
+    line-height: 1.18;
+  }
+  .banner-slide__copy p {
+    max-width: 90%;
+    margin-block-end: 14px;
+    font-size: 0.78rem;
+  }
+  .banner-slide__copy .MuiButton-root {
+    min-width: 104px;
+    min-height: 38px;
+    padding-inline: 14px;
+    font-size: 0.78rem;
+  }
+  .banner-carousel__arrow {
+    display: none !important;
   }
   .store-section {
     margin-block-start: 30px;

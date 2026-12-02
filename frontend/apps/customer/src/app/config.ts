@@ -37,6 +37,7 @@ export const mapTileProvider = Object.freeze({
 
 export const storefrontQueryKeys = {
   meta: [storefrontSlug, 'storefront', 'meta'] as const,
+  banners: [storefrontSlug, 'storefront', 'banners'] as const,
   categories: [storefrontSlug, 'storefront', 'categories'] as const,
   products: (filters: object) => [storefrontSlug, 'storefront', 'products', filters] as const,
   product: (slug: string) => [storefrontSlug, 'storefront', 'product', slug] as const,

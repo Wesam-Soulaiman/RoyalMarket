@@ -1,0 +1,80 @@
+{
+  "title": "Homepage banners",
+  "subtitle": "Schedule responsive promotional banners and control where each call to action leads.",
+  "searchPlaceholder": "Search banner titles...",
+  "showInactive": "Show inactive",
+  "sortOrderValue": "Display order: {{value}}",
+  "deleteConfirm": "Delete this banner and its image files?",
+  "actions": {
+    "add": "Add banner",
+    "edit": "Edit",
+    "delete": "Delete",
+    "toggle": "Toggle banner status",
+    "retry": "Try again",
+    "cancel": "Cancel",
+    "save": "Save banner",
+    "saving": "Saving..."
+  },
+  "status": {
+    "pending": "Queued",
+    "processing": "Processing",
+    "ready": "Ready",
+    "failed": "Failed"
+  },
+  "schedule": {
+    "current": "Live now",
+    "upcoming": "Scheduled",
+    "expired": "Expired"
+  },
+  "targets": {
+    "none": "No link",
+    "products": "All products",
+    "offers": "Current offers",
+    "category": "Category",
+    "product": "Product",
+    "external": "External link"
+  },
+  "empty": {
+    "title": "No banners yet",
+    "description": "Add the first banner to replace the default storefront hero."
+  },
+  "form": {
+    "createTitle": "Create homepage banner",
+    "editTitle": "Edit homepage banner",
+    "dropTitle": "Drop the banner image here",
+    "dropDescription": "Or choose a JPEG, PNG, or WebP file.",
+    "browse": "Browse image",
+    "imageHint": "Recommended ratio 16:6. The server creates 1920px and 900px WebP versions automatically.",
+    "titleAr": "Arabic title",
+    "titleEn": "English title",
+    "descriptionAr": "Arabic description",
+    "descriptionEn": "English description",
+    "buttonAr": "Arabic button label",
+    "buttonEn": "English button label",
+    "altAr": "Arabic image description",
+    "altEn": "English image description",
+    "targetType": "Button destination",
+    "category": "Category",
+    "product": "Product",
+    "externalUrl": "External URL",
+    "startsAt": "Starts at",
+    "endsAt": "Ends at",
+    "sortOrder": "Display order",
+    "backgroundColor": "Background color",
+    "textColor": "Text color",
+    "active": "Banner is active"
+  },
+  "validation": {
+    "imageRequired": "Choose an image for the new banner.",
+    "invalidImage": "Choose one JPEG, PNG, or WebP image up to 12 MB."
+  },
+  "messages": {
+    "saved": "Banner saved. Image processing continues in the background.",
+    "statusSaved": "Banner status updated.",
+    "deleted": "Banner deleted.",
+    "loadError": "Could not load homepage banners.",
+    "saveError": "Could not save the banner.",
+    "deleteError": "Could not delete the banner.",
+    "processingError": "Image processing failed. Replace the image and save again."
+  }
+}

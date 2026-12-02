@@ -4,11 +4,29 @@ from apps.promotions.models import (
     Coupon,
     CouponRedemption,
     CouponTarget,
+    MarketingBanner,
     OrderDiscount,
     OrderLineDiscount,
     Promotion,
     PromotionTarget,
 )
+
+
+@admin.register(MarketingBanner)
+class MarketingBannerAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
+    list_display = ("title_ar", "organization", "status", "starts_at", "ends_at", "is_active")
+    list_filter = ("status", "target_type", "is_active")
+    search_fields = ("title_ar", "title_en")
+    readonly_fields = (
+        "status",
+        "processing_error",
+        "desktop",
+        "mobile",
+        "desktop_width",
+        "desktop_height",
+        "mobile_width",
+        "mobile_height",
+    )
 
 
 class PromotionTargetInline(admin.TabularInline):  # type: ignore[type-arg]

@@ -1,5 +1,6 @@
 import AssignmentIndOutlinedIcon from '@mui/icons-material/AssignmentIndOutlined';
 import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
+import CampaignOutlinedIcon from '@mui/icons-material/CampaignOutlined';
 import CategoryOutlinedIcon from '@mui/icons-material/CategoryOutlined';
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded';
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
@@ -133,6 +134,13 @@ const navItems: NavItem[] = [
     labelKey: 'promotions',
     path: '/marketing/promotions',
     icon: LocalOfferOutlinedIcon,
+    permission: 'promotions.manage',
+    section: 'marketing',
+  },
+  {
+    labelKey: 'banners',
+    path: '/marketing/banners',
+    icon: CampaignOutlinedIcon,
     permission: 'promotions.manage',
     section: 'marketing',
   },

@@ -1,4 +1,6 @@
+import re
 from decimal import Decimal
+from pathlib import Path
 
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -6,6 +8,14 @@ from django.db.models.functions import Trim, Upper
 from django.utils import timezone
 
 from apps.common.models import TenantModel
+
+
+def marketing_banner_original_path(instance: "MarketingBanner", filename: str) -> str:
+    extension = Path(filename).suffix.lower()
+    return (
+        f"organizations/{instance.organization_id}/marketing/banners/"
+        f"{instance.id}/original{extension}"
+    )
 
 
 class DiscountScope(models.TextChoices):
@@ -717,3 +727,195 @@ class CouponRedemption(TenantModel):
                 errors["order_discount"] = "The discount does not belong to the coupon."
         if errors:
             raise ValidationError(errors)
+
+
+class MarketingBanner(TenantModel):
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        PROCESSING = "processing", "Processing"
+        READY = "ready", "Ready"
+        FAILED = "failed", "Failed"
+
+    class TargetType(models.TextChoices):
+        NONE = "none", "No link"
+        PRODUCTS = "products", "All products"
+        OFFERS = "offers", "Offers"
+        CATEGORY = "category", "Category"
+        PRODUCT = "product", "Product"
+        EXTERNAL = "external", "External URL"
+
+    organization = models.ForeignKey(
+        "organizations.Organization",
+        on_delete=models.PROTECT,
+        related_name="marketing_banners",
+        db_index=False,
+    )
+    title_ar = models.CharField(max_length=180)
+    title_en = models.CharField(max_length=180)
+    description_ar = models.TextField(blank=True)
+    description_en = models.TextField(blank=True)
+    button_label_ar = models.CharField(max_length=80, blank=True)
+    button_label_en = models.CharField(max_length=80, blank=True)
+    alt_text_ar = models.CharField(max_length=180, blank=True)
+    alt_text_en = models.CharField(max_length=180, blank=True)
+    original = models.ImageField(upload_to=marketing_banner_original_path, max_length=500)
+    desktop = models.FileField(blank=True, max_length=500)
+    mobile = models.FileField(blank=True, max_length=500)
+    mime_type = models.CharField(max_length=50)
+    file_size = models.PositiveBigIntegerField()
+    original_width = models.PositiveIntegerField()
+    original_height = models.PositiveIntegerField()
+    desktop_width = models.PositiveIntegerField(default=0)
+    desktop_height = models.PositiveIntegerField(default=0)
+    mobile_width = models.PositiveIntegerField(default=0)
+    mobile_height = models.PositiveIntegerField(default=0)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING)
+    processing_error = models.TextField(blank=True)
+    target_type = models.CharField(
+        max_length=16,
+        choices=TargetType.choices,
+        default=TargetType.NONE,
+    )
+    target_category = models.ForeignKey(
+        "catalog.Category",
+        on_delete=models.PROTECT,
+        related_name="marketing_banners",
+        blank=True,
+        null=True,
+    )
+    target_product = models.ForeignKey(
+        "catalog.Product",
+        on_delete=models.PROTECT,
+        related_name="marketing_banners",
+        blank=True,
+        null=True,
+    )
+    external_url = models.URLField(max_length=500, blank=True)
+    background_color = models.CharField(max_length=7, default="#E7F7F4")
+    text_color = models.CharField(max_length=7, default="#1E3535")
+    starts_at = models.DateTimeField()
+    ends_at = models.DateTimeField()
+    sort_order = models.PositiveIntegerField(default=100)
+    is_active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(
+        "accounts.EmployeeProfile",
+        on_delete=models.PROTECT,
+        related_name="created_marketing_banners",
+        blank=True,
+        null=True,
+    )
+
+    class Meta:
+        ordering = ("sort_order", "-starts_at", "id")
+        indexes = [
+            models.Index(
+                fields=("organization", "is_active", "status", "starts_at", "ends_at"),
+                name="promo_banner_active_idx",
+            ),
+            models.Index(
+                fields=("organization", "sort_order", "id"),
+                name="promo_banner_order_idx",
+            ),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(ends_at__gt=models.F("starts_at")),
+                name="promo_banner_window_valid",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(original_width__gt=0)
+                & models.Q(original_height__gt=0)
+                & models.Q(file_size__gt=0),
+                name="promo_banner_image_values",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(
+                        target_type__in=("none", "products", "offers"),
+                        target_category__isnull=True,
+                        target_product__isnull=True,
+                        external_url="",
+                    )
+                    | models.Q(
+                        target_type="category",
+                        target_category__isnull=False,
+                        target_product__isnull=True,
+                        external_url="",
+                    )
+                    | models.Q(
+                        target_type="product",
+                        target_category__isnull=True,
+                        target_product__isnull=False,
+                        external_url="",
+                    )
+                    | models.Q(
+                        target_type="external",
+                        target_category__isnull=True,
+                        target_product__isnull=True,
+                    )
+                    & ~models.Q(external_url="")
+                ),
+                name="promo_banner_target_valid",
+            ),
+        ]
+
+    def clean(self) -> None:
+        super().clean()
+        for field_name in (
+            "title_ar",
+            "title_en",
+            "description_ar",
+            "description_en",
+            "button_label_ar",
+            "button_label_en",
+            "alt_text_ar",
+            "alt_text_en",
+        ):
+            setattr(self, field_name, getattr(self, field_name).strip())
+        self.mime_type = self.mime_type.strip().lower()
+        self.external_url = self.external_url.strip()
+        self.background_color = self.background_color.strip().upper()
+        self.text_color = self.text_color.strip().upper()
+        errors: dict[str, str] = {}
+        if self.ends_at <= self.starts_at:
+            errors["ends_at"] = "The end must be later than the start."
+        for field_name in ("background_color", "text_color"):
+            if not re.fullmatch(r"#[0-9A-F]{6}", getattr(self, field_name)):
+                errors[field_name] = "Use a six-digit hexadecimal color."
+        created_by = self.created_by
+        target_category = self.target_category
+        target_product = self.target_product
+        if created_by is not None and created_by.organization_id != self.organization_id:
+            errors["created_by"] = "The employee belongs to another organization."
+        if target_category is not None and target_category.organization_id != self.organization_id:
+            errors["target_category"] = "The category belongs to another organization."
+        if target_product is not None and target_product.organization_id != self.organization_id:
+            errors["target_product"] = "The product belongs to another organization."
+        target_error = "The selected destination does not match the banner target type."
+        if self.target_type in {
+            self.TargetType.NONE,
+            self.TargetType.PRODUCTS,
+            self.TargetType.OFFERS,
+        }:
+            if self.target_category_id or self.target_product_id or self.external_url:
+                errors["target_type"] = target_error
+        elif self.target_type == self.TargetType.CATEGORY:
+            if not self.target_category_id or self.target_product_id or self.external_url:
+                errors["target_type"] = target_error
+        elif self.target_type == self.TargetType.PRODUCT:
+            if self.target_category_id or not self.target_product_id or self.external_url:
+                errors["target_type"] = target_error
+        elif self.target_type == self.TargetType.EXTERNAL and (
+            self.target_category_id or self.target_product_id or not self.external_url
+        ):
+            errors["target_type"] = target_error
+        if errors:
+            raise ValidationError(errors)
+
+    @property
+    def is_current(self) -> bool:
+        now = timezone.now()
+        return self.is_active and self.starts_at <= now < self.ends_at
+
+    def __str__(self) -> str:
+        return self.title_ar

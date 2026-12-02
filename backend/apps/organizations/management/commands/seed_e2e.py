@@ -116,6 +116,11 @@ class Command(BaseCommand):
             organization_slug=organization_slug,
             stdout=StringIO(),
         )
+        call_command(
+            "seed_banners",
+            organization_slug=organization_slug,
+            stdout=StringIO(),
+        )
         inventory_adjustments = 0
         balances = InventoryBalance.objects.filter(
             organization=organization,

@@ -1,16 +1,18 @@
 import json
 from datetime import datetime, timedelta
 from decimal import Decimal
-from io import StringIO
+from io import BytesIO, StringIO
 from typing import Any
 from uuid import uuid4
 
 import pytest
 from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
+from PIL import Image
 
 from apps.access_control.services import assign_role, create_role
 from apps.catalog.models import ProductVariant
@@ -28,12 +30,14 @@ from apps.orders.services import (
     start_order_picking,
 )
 from apps.orders.tests.test_orders import _customer, _employee, _store, _variant, _zone
-from apps.promotions.cache import invalidate_promotions_cache
+from apps.promotions.banner_services import process_marketing_banner
+from apps.promotions.cache import invalidate_banners_cache, invalidate_promotions_cache
 from apps.promotions.models import (
     Coupon,
     CouponRedemption,
     DiscountScope,
     DiscountType,
+    MarketingBanner,
     OrderDiscount,
     Promotion,
 )
@@ -409,3 +413,103 @@ def test_promotion_seeder_is_idempotent_and_preserves_existing_rules() -> None:
     assert promotion.value == Decimal("7.00")
     assert Promotion.objects.filter(organization=store.organization).count() == 1
     assert Coupon.objects.filter(organization=store.organization, code="ROYAL10").count() == 1
+
+
+def _banner_upload(name: str = "banner.png") -> SimpleUploadedFile:
+    image = Image.new("RGB", (1400, 560), "#CDEFE7")
+    buffer = BytesIO()
+    image.save(buffer, format="PNG")
+    return SimpleUploadedFile(name, buffer.getvalue(), content_type="image/png")
+
+
+@pytest.mark.django_db
+def test_banner_admin_api_processing_and_public_storefront_listing() -> None:
+    call_command("seed_permissions", stdout=StringIO())
+    store = _store()
+    variant = _variant(store)
+    employee = _employee(store)
+    role = create_role(
+        organization=store.organization,
+        name_ar="مسؤول البنرات",
+        name_en="Banner manager",
+        permission_codes=("promotions.manage",),
+    )
+    assign_role(employee=employee, role=role)
+    starts_at, ends_at = _window()
+    client = Client()
+    client.force_login(employee.user)
+    list_url = reverse(
+        "promotions-api:banner-list",
+        kwargs={"organization_id": store.organization.id},
+    )
+    response = client.post(
+        list_url,
+        {
+            "image": _banner_upload(),
+            "title_ar": "عرض القسم",
+            "title_en": "Category banner",
+            "description_ar": "اكتشف منتجات القسم",
+            "description_en": "Explore the category",
+            "button_label_ar": "تسوق الآن",
+            "button_label_en": "Shop now",
+            "target_type": MarketingBanner.TargetType.CATEGORY,
+            "target_category_id": str(variant.product.category_id),
+            "background_color": "#DDF4EF",
+            "text_color": "#173E3A",
+            "starts_at": starts_at.isoformat(),
+            "ends_at": ends_at.isoformat(),
+            "sort_order": "10",
+            "is_active": "true",
+        },
+    )
+    assert response.status_code == 201, response.json()
+    banner = MarketingBanner.objects.get(id=response.json()["id"])
+    process_marketing_banner(banner.id)
+    invalidate_banners_cache(store.organization.id)
+
+    storefront = Client().get(
+        reverse(
+            "storefront-promotions-api:banner-list",
+            kwargs={"organization_slug": store.organization.slug},
+        )
+    )
+    assert storefront.status_code == 200
+    payload = storefront.json()[0]
+    assert payload["title_en"] == "Category banner"
+    assert payload["desktop_url"].endswith("desktop.webp")
+    assert payload["mobile_url"].endswith("mobile.webp")
+    assert payload["target_url"] == f"/products?category={variant.product.category.slug}"
+    assert payload["is_external"] is False
+
+    detail_url = reverse(
+        "promotions-api:banner-detail",
+        kwargs={"organization_id": store.organization.id, "banner_id": banner.id},
+    )
+    updated = client.patch(
+        detail_url,
+        data=json.dumps({"title_en": "Updated banner", "is_active": False}),
+        content_type="application/json",
+    )
+    assert updated.status_code == 200, updated.json()
+    assert updated.json()["title_en"] == "Updated banner"
+    assert updated.json()["is_active"] is False
+    assert client.delete(detail_url).status_code == 204
+    assert not MarketingBanner.objects.filter(id=banner.id).exists()
+
+
+@pytest.mark.django_db
+def test_banner_seeder_is_idempotent_and_preserves_existing_content() -> None:
+    store = _store()
+    _employee(store)
+    call_command("seed_banners", organization_slug=store.organization.slug, stdout=StringIO())
+    banner = MarketingBanner.objects.get(
+        organization=store.organization,
+        title_en="Fresh groceries delivered fast",
+    )
+    banner.title_ar = "عنوان مخصص"
+    banner.save(update_fields=("title_ar", "updated_at"))
+    call_command("seed_banners", organization_slug=store.organization.slug, stdout=StringIO())
+
+    banner.refresh_from_db()
+    assert banner.title_ar == "عنوان مخصص"
+    assert MarketingBanner.objects.filter(organization=store.organization).count() == 1

@@ -1,13 +1,16 @@
 from decimal import Decimal
 from typing import Any
 
+from django.utils import timezone
 from rest_framework import serializers
 
+from apps.catalog.media import public_media_url
 from apps.promotions.models import (
     Coupon,
     CouponDiscountType,
     DiscountScope,
     DiscountType,
+    MarketingBanner,
     Promotion,
 )
 
@@ -178,3 +181,97 @@ class PromotionSummarySerializer(serializers.Serializer[Any]):
     promotion_uses = serializers.IntegerField()
     coupon_uses = serializers.IntegerField()
     total_discount_syp = serializers.DecimalField(max_digits=24, decimal_places=2)
+
+
+class MarketingBannerSerializer(serializers.ModelSerializer[MarketingBanner]):
+    desktop_url = serializers.SerializerMethodField()
+    mobile_url = serializers.SerializerMethodField()
+    is_current = serializers.BooleanField(read_only=True)
+    schedule_state = serializers.SerializerMethodField()
+
+    def get_desktop_url(self, banner: MarketingBanner) -> str | None:
+        return public_media_url(banner.desktop.name)
+
+    def get_mobile_url(self, banner: MarketingBanner) -> str | None:
+        return public_media_url(banner.mobile.name)
+
+    def get_schedule_state(self, banner: MarketingBanner) -> str:
+        now = timezone.now()
+        if banner.starts_at > now:
+            return "upcoming"
+        if banner.ends_at <= now:
+            return "expired"
+        return "current"
+
+    class Meta:
+        model = MarketingBanner
+        fields = (
+            "id",
+            "title_ar",
+            "title_en",
+            "description_ar",
+            "description_en",
+            "button_label_ar",
+            "button_label_en",
+            "alt_text_ar",
+            "alt_text_en",
+            "desktop_url",
+            "mobile_url",
+            "original_width",
+            "original_height",
+            "desktop_width",
+            "desktop_height",
+            "mobile_width",
+            "mobile_height",
+            "status",
+            "processing_error",
+            "target_type",
+            "target_category_id",
+            "target_product_id",
+            "external_url",
+            "background_color",
+            "text_color",
+            "starts_at",
+            "ends_at",
+            "sort_order",
+            "is_active",
+            "is_current",
+            "schedule_state",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = fields
+
+
+class MarketingBannerWriteSerializer(serializers.Serializer[Any]):
+    image = serializers.ImageField(required=False, write_only=True)
+    title_ar = serializers.CharField(max_length=180, trim_whitespace=True)
+    title_en = serializers.CharField(max_length=180, trim_whitespace=True)
+    description_ar = serializers.CharField(required=False, allow_blank=True)
+    description_en = serializers.CharField(required=False, allow_blank=True)
+    button_label_ar = serializers.CharField(required=False, allow_blank=True, max_length=80)
+    button_label_en = serializers.CharField(required=False, allow_blank=True, max_length=80)
+    alt_text_ar = serializers.CharField(required=False, allow_blank=True, max_length=180)
+    alt_text_en = serializers.CharField(required=False, allow_blank=True, max_length=180)
+    target_type = serializers.ChoiceField(
+        choices=MarketingBanner.TargetType.choices,
+        required=False,
+        default=MarketingBanner.TargetType.NONE,
+    )
+    target_category_id = serializers.UUIDField(required=False, allow_null=True)
+    target_product_id = serializers.UUIDField(required=False, allow_null=True)
+    external_url = serializers.URLField(required=False, allow_blank=True, max_length=500)
+    background_color = serializers.RegexField(
+        regex=r"^#[0-9A-Fa-f]{6}$",
+        required=False,
+        default="#E7F7F4",
+    )
+    text_color = serializers.RegexField(
+        regex=r"^#[0-9A-Fa-f]{6}$",
+        required=False,
+        default="#1E3535",
+    )
+    starts_at = serializers.DateTimeField()
+    ends_at = serializers.DateTimeField()
+    sort_order = serializers.IntegerField(required=False, min_value=0, default=100)
+    is_active = serializers.BooleanField(required=False, default=True)

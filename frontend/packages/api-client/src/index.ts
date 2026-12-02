@@ -1393,6 +1393,89 @@ export interface MarketingSummary {
   total_discount_syp: string;
 }
 
+export type MarketingBannerStatus = 'pending' | 'processing' | 'ready' | 'failed';
+export type MarketingBannerTargetType =
+  'none' | 'products' | 'offers' | 'category' | 'product' | 'external';
+
+export interface MarketingBanner {
+  id: string;
+  title_ar: string;
+  title_en: string;
+  description_ar: string;
+  description_en: string;
+  button_label_ar: string;
+  button_label_en: string;
+  alt_text_ar: string;
+  alt_text_en: string;
+  desktop_url: string | null;
+  mobile_url: string | null;
+  original_width: number;
+  original_height: number;
+  desktop_width: number;
+  desktop_height: number;
+  mobile_width: number;
+  mobile_height: number;
+  status: MarketingBannerStatus;
+  processing_error: string;
+  target_type: MarketingBannerTargetType;
+  target_category_id: string | null;
+  target_product_id: string | null;
+  external_url: string;
+  background_color: string;
+  text_color: string;
+  starts_at: string;
+  ends_at: string;
+  sort_order: number;
+  is_active: boolean;
+  is_current: boolean;
+  schedule_state: 'current' | 'upcoming' | 'expired';
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MarketingBannerWritePayload {
+  title_ar: string;
+  title_en: string;
+  description_ar?: string;
+  description_en?: string;
+  button_label_ar?: string;
+  button_label_en?: string;
+  alt_text_ar?: string;
+  alt_text_en?: string;
+  target_type: MarketingBannerTargetType;
+  target_category_id?: string | null;
+  target_product_id?: string | null;
+  external_url?: string;
+  background_color?: string;
+  text_color?: string;
+  starts_at: string;
+  ends_at: string;
+  sort_order?: number;
+  is_active?: boolean;
+}
+
+export interface StorefrontMarketingBanner {
+  id: string;
+  title_ar: string;
+  title_en: string;
+  description_ar: string;
+  description_en: string;
+  button_label_ar: string;
+  button_label_en: string;
+  alt_text_ar: string;
+  alt_text_en: string;
+  desktop_url: string | null;
+  mobile_url: string | null;
+  desktop_width: number;
+  desktop_height: number;
+  mobile_width: number;
+  mobile_height: number;
+  background_color: string;
+  text_color: string;
+  target_url: string;
+  is_external: boolean;
+}
+
 export interface OrderReturnCreatePayload {
   reason: string;
   notes?: string;
@@ -2728,6 +2811,16 @@ export const reportsApi = {
   },
 };
 
+function marketingBannerFormData(payload: MarketingBannerWritePayload, image?: File): FormData {
+  const formData = new FormData();
+  for (const [key, value] of Object.entries(payload)) {
+    if (value === undefined) continue;
+    formData.append(key, value === null ? '' : String(value));
+  }
+  if (image) formData.append('image', image);
+  return formData;
+}
+
 export const marketingApi = {
   getPromotions: async (
     organizationId: string,
@@ -2787,6 +2880,53 @@ export const marketingApi = {
       payload,
     );
     return response.data;
+  },
+  getBanners: async (
+    organizationId: string,
+    params: MarketingListParams = {},
+  ): Promise<PaginatedResponse<MarketingBanner>> => {
+    const response = await apiClient.get<PaginatedResponse<MarketingBanner>>(
+      organizationPath(organizationId, 'marketing/banners/'),
+      { params },
+    );
+    return response.data;
+  },
+  createBanner: async (
+    organizationId: string,
+    payload: MarketingBannerWritePayload,
+    image: File,
+  ): Promise<MarketingBanner> => {
+    const response = await apiClient.post<MarketingBanner>(
+      organizationPath(organizationId, 'marketing/banners/'),
+      marketingBannerFormData(payload, image),
+    );
+    return response.data;
+  },
+  updateBanner: async (
+    organizationId: string,
+    bannerId: string,
+    payload: MarketingBannerWritePayload,
+    image?: File | null,
+  ): Promise<MarketingBanner> => {
+    const response = await apiClient.patch<MarketingBanner>(
+      organizationPath(organizationId, `marketing/banners/${bannerId}/`),
+      marketingBannerFormData(payload, image ?? undefined),
+    );
+    return response.data;
+  },
+  setBannerActive: async (
+    organizationId: string,
+    bannerId: string,
+    isActive: boolean,
+  ): Promise<MarketingBanner> => {
+    const response = await apiClient.patch<MarketingBanner>(
+      organizationPath(organizationId, `marketing/banners/${bannerId}/`),
+      { is_active: isActive },
+    );
+    return response.data;
+  },
+  deleteBanner: async (organizationId: string, bannerId: string): Promise<void> => {
+    await apiClient.delete(organizationPath(organizationId, `marketing/banners/${bannerId}/`));
   },
   getSummary: async (organizationId: string): Promise<MarketingSummary> => {
     const response = await apiClient.get<MarketingSummary>(
@@ -2890,6 +3030,12 @@ export const deliveryApi = {
 };
 
 export const storefrontApi = {
+  getBanners: async (organizationSlug: string): Promise<StorefrontMarketingBanner[]> => {
+    const response = await apiClient.get<StorefrontMarketingBanner[]>(
+      storefrontPath(organizationSlug, 'banners/'),
+    );
+    return response.data;
+  },
   getMeta: async (organizationSlug: string): Promise<StorefrontMeta> => {
     const response = await apiClient.get<StorefrontMeta>(storefrontPath(organizationSlug, 'meta/'));
     return response.data;

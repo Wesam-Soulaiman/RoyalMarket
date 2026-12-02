@@ -1,29 +1,28 @@
 import logging
 from collections.abc import Iterable
-from io import BytesIO
 from uuid import UUID
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import UploadedFile
 from django.db import transaction
 from django.db.models import Max
 from django.utils import timezone
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageOps
 
 from apps.accounts.models import EmployeeProfile
 from apps.audit.services import AuditContext, record_audit_event
 from apps.catalog.models import Product, ProductImage
+from apps.common.image_processing import (
+    delete_storage_files,
+    inspect_image_upload,
+    replace_storage_file,
+    webp_bytes,
+)
 
 logger = logging.getLogger(__name__)
 
-ALLOWED_IMAGE_FORMATS = {
-    "JPEG": (".jpg", "image/jpeg"),
-    "PNG": (".png", "image/png"),
-    "WEBP": (".webp", "image/webp"),
-}
 IMAGE_SIZES = {
     "thumbnail": 320,
     "card": 720,
@@ -43,28 +42,11 @@ def _image_values(image: ProductImage) -> dict[str, object]:
 
 
 def _inspect_upload(upload: UploadedFile) -> tuple[str, str, int, int]:
-    if upload.size is None or upload.size <= 0:
-        raise ValidationError({"image": "The image file is empty."})
-    if upload.size > settings.PRODUCT_IMAGE_MAX_BYTES:
-        raise ValidationError({"image": "The image exceeds the maximum allowed size."})
-
-    try:
-        upload.seek(0)
-        with Image.open(upload) as source:
-            image_format = (source.format or "").upper()
-            width, height = source.size
-            source.verify()
-    except (UnidentifiedImageError, OSError, SyntaxError) as exc:
-        raise ValidationError({"image": "Upload a valid JPEG, PNG, or WebP image."}) from exc
-    finally:
-        upload.seek(0)
-
-    if image_format not in ALLOWED_IMAGE_FORMATS:
-        raise ValidationError({"image": "Only JPEG, PNG, and WebP images are supported."})
-    if width <= 0 or height <= 0 or width * height > settings.PRODUCT_IMAGE_MAX_PIXELS:
-        raise ValidationError({"image": "The image dimensions are not supported."})
-    extension, mime_type = ALLOWED_IMAGE_FORMATS[image_format]
-    return extension, mime_type, width, height
+    return inspect_image_upload(
+        upload,
+        max_bytes=settings.PRODUCT_IMAGE_MAX_BYTES,
+        max_pixels=settings.PRODUCT_IMAGE_MAX_PIXELS,
+    )
 
 
 def _enqueue_processing(image_id: UUID) -> None:
@@ -137,27 +119,6 @@ def create_product_image(
     return image
 
 
-def _webp_bytes(source: Image.Image, max_size: int) -> tuple[bytes, int, int]:
-    output = source.copy()
-    output.thumbnail((max_size, max_size), Image.Resampling.LANCZOS)
-    if output.mode not in {"RGB", "RGBA"}:
-        output = output.convert("RGBA" if "transparency" in output.info else "RGB")
-    buffer = BytesIO()
-    output.save(
-        buffer,
-        format="WEBP",
-        quality=settings.PRODUCT_IMAGE_WEBP_QUALITY,
-        method=6,
-    )
-    return buffer.getvalue(), output.width, output.height
-
-
-def _replace_storage_file(name: str, content: bytes) -> str:
-    if default_storage.exists(name):
-        default_storage.delete(name)
-    return default_storage.save(name, ContentFile(content))
-
-
 def process_product_image(image_id: UUID | str) -> ProductImage:
     image = ProductImage.objects.get(pk=image_id)
     image.status = ProductImage.Status.PROCESSING
@@ -174,8 +135,12 @@ def process_product_image(image_id: UUID | str) -> ProductImage:
         )
         updated_fields: list[str] = []
         for field_name, max_size in IMAGE_SIZES.items():
-            content, width, height = _webp_bytes(source, max_size)
-            stored_name = _replace_storage_file(f"{base_path}/{field_name}.webp", content)
+            content, width, height = webp_bytes(
+                source,
+                max_size=max_size,
+                quality=settings.PRODUCT_IMAGE_WEBP_QUALITY,
+            )
+            stored_name = replace_storage_file(f"{base_path}/{field_name}.webp", content)
             setattr(image, field_name, stored_name)
             setattr(image, f"{field_name}_width", width)
             setattr(image, f"{field_name}_height", height)
@@ -294,12 +259,6 @@ def reorder_product_images(
     return [images_by_id[image_id] for image_id in requested_ids]
 
 
-def _delete_storage_files(file_names: Iterable[str]) -> None:
-    for file_name in file_names:
-        if file_name:
-            default_storage.delete(file_name)
-
-
 @transaction.atomic
 def delete_product_image(
     image: ProductImage,
@@ -342,4 +301,4 @@ def delete_product_image(
         old_values=old_values,
         context=audit_context,
     )
-    transaction.on_commit(lambda: _delete_storage_files(file_names))
+    transaction.on_commit(lambda: delete_storage_files(tuple(file_names)))

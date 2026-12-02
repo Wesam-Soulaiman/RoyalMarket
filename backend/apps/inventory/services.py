@@ -307,3 +307,88 @@ def record_direct_sale(
         reference_id=reference_id,
         audit_context=audit_context,
     )
+
+
+def return_saleable_stock(
+    balance: InventoryBalance,
+    *,
+    quantity: Decimal | int | str,
+    reason: str,
+    performed_by: EmployeeProfile,
+    reference_type: str = "orders.return",
+    reference_id: str = "",
+    audit_context: AuditContext | None = None,
+) -> tuple[InventoryBalance, StockMovement]:
+    normalized_quantity = _quantity(quantity, "quantity")
+    if normalized_quantity <= 0:
+        raise ValidationError({"quantity": "Return quantity must be greater than zero."})
+    return apply_stock_movement(
+        balance,
+        movement_type=StockMovement.Type.RETURN_GOOD,
+        on_hand_delta=normalized_quantity,
+        reason=reason,
+        performed_by=performed_by,
+        reference_type=reference_type,
+        reference_id=reference_id,
+        audit_context=audit_context,
+    )
+
+
+@transaction.atomic
+def record_damaged_return(
+    balance: InventoryBalance,
+    *,
+    quantity: Decimal | int | str,
+    reason: str,
+    performed_by: EmployeeProfile,
+    reference_type: str = "orders.return",
+    reference_id: str = "",
+    audit_context: AuditContext | None = None,
+) -> StockMovement:
+    normalized_quantity = _quantity(quantity, "quantity")
+    if normalized_quantity <= 0:
+        raise ValidationError({"quantity": "Return quantity must be greater than zero."})
+    locked = (
+        InventoryBalance.objects.select_for_update()
+        .select_related("organization", "warehouse", "variant")
+        .get(pk=balance.pk)
+    )
+    if performed_by.organization_id != locked.organization_id:
+        raise ValidationError({"performed_by": "The employee belongs to another organization."})
+    movement = StockMovement(
+        organization=locked.organization,
+        balance=locked,
+        warehouse=locked.warehouse,
+        variant=locked.variant,
+        movement_type=StockMovement.Type.RETURN_DAMAGED,
+        on_hand_before=locked.on_hand,
+        on_hand_delta=Decimal("0.000"),
+        on_hand_after=locked.on_hand,
+        reserved_before=locked.reserved,
+        reserved_delta=Decimal("0.000"),
+        reserved_after=locked.reserved,
+        unit=locked.variant.unit,
+        unit_value=locked.variant.unit_value,
+        reason=reason,
+        reference_type=reference_type,
+        reference_id=reference_id,
+        actor=performed_by,
+    )
+    movement.full_clean()
+    movement.save(force_insert=True)
+    record_audit_event(
+        organization=locked.organization,
+        actor=performed_by,
+        action="inventory.damaged_return.recorded",
+        resource_type="inventory.balance",
+        resource_id=locked.id,
+        metadata={
+            "movement_id": movement.id,
+            "quantity": normalized_quantity,
+            "reason": reason,
+            "reference_type": reference_type,
+            "reference_id": reference_id,
+        },
+        context=audit_context,
+    )
+    return movement

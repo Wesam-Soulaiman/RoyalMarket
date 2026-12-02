@@ -4,6 +4,7 @@ import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
 import InventoryOutlinedIcon from '@mui/icons-material/InventoryOutlined';
 import LocalMallOutlinedIcon from '@mui/icons-material/LocalMallOutlined';
 import PlaylistAddCheckOutlinedIcon from '@mui/icons-material/PlaylistAddCheckOutlined';
+import AssignmentReturnOutlinedIcon from '@mui/icons-material/AssignmentReturnOutlined';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
@@ -54,6 +55,7 @@ import { useCurrentUser } from '@/features/auth/useAuth';
 import CustomersPanel from '@/features/orders/CustomersPanel';
 import OrderSettingsPanel from '@/features/orders/OrderSettingsPanel';
 import OrderPickingDialog from '@/features/orders/OrderPickingDialog';
+import OrderReturnDialog from '@/features/orders/OrderReturnDialog';
 import { formatSyp } from '@/features/orders/orderUtils';
 import { hasPermission, resolveMembership, useOrganizationStore } from '@/store/organizationStore';
 
@@ -89,6 +91,7 @@ export default function OrdersPage() {
   const canReject = hasPermission(membership, 'orders.reject');
   const canCancel = hasPermission(membership, 'orders.cancel');
   const canPrepare = hasPermission(membership, 'orders.prepare');
+  const canRefund = hasPermission(membership, 'orders.refund');
   const isArabic = i18n.resolvedLanguage !== 'en';
   const language = isArabic ? 'ar-SY' : 'en-US';
   const [tab, setTab] = useState<PageTab>('orders');
@@ -102,6 +105,7 @@ export default function OrdersPage() {
     action: OrderAction;
   } | null>(null);
   const [pickingTarget, setPickingTarget] = useState<CustomerOrder | null>(null);
+  const [returnTarget, setReturnTarget] = useState<CustomerOrder | null>(null);
   const queryClient = useQueryClient();
 
   const rootKey = ['orders', organizationId] as const;
@@ -307,12 +311,14 @@ export default function OrdersPage() {
                     canReject={canReject}
                     canCancel={canCancel}
                     canPrepare={canPrepare}
+                    canRefund={canRefund}
                     onDetails={() => setDetailsTarget(order)}
                     onAction={(action) => setActionTarget({ order, action })}
                     onPicking={() => {
                       if (order.status === 'accepted') startPickingMutation.mutate(order);
                       else setPickingTarget(order);
                     }}
+                    onReturn={() => setReturnTarget(order)}
                   />
                 ))}
               </Stack>
@@ -362,6 +368,15 @@ export default function OrdersPage() {
             setPickingTarget(updated);
             void queryClient.invalidateQueries({ queryKey: rootKey });
           }}
+        />
+      ) : null}
+      {returnTarget ? (
+        <OrderReturnDialog
+          organizationId={organizationId}
+          order={returnTarget}
+          language={language}
+          rootKey={rootKey}
+          onClose={() => setReturnTarget(null)}
         />
       ) : null}
     </Stack>
@@ -421,9 +436,11 @@ function OrderCard({
   canReject,
   canCancel,
   canPrepare,
+  canRefund,
   onDetails,
   onAction,
   onPicking,
+  onReturn,
 }: {
   order: CustomerOrder;
   language: string;
@@ -431,9 +448,11 @@ function OrderCard({
   canReject: boolean;
   canCancel: boolean;
   canPrepare: boolean;
+  canRefund: boolean;
   onDetails: () => void;
   onAction: (action: OrderAction) => void;
   onPicking: () => void;
+  onReturn: () => void;
 }) {
   const { t } = useTranslation('orders');
   const canCancelCurrent = ['new', 'accepted', 'picking'].includes(order.status) && canCancel;
@@ -521,6 +540,13 @@ function OrderCard({
                 <Tooltip title={t('cancel')}>
                   <IconButton size="small" onClick={() => onAction('cancel')}>
                     <CancelOutlinedIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+              ) : null}
+              {canRefund && ['delivered', 'partially_returned'].includes(order.status) ? (
+                <Tooltip title={t('returns.open')}>
+                  <IconButton size="small" color="warning" onClick={onReturn}>
+                    <AssignmentReturnOutlinedIcon fontSize="small" />
                   </IconButton>
                 </Tooltip>
               ) : null}
@@ -622,6 +648,48 @@ function OrderDetailsDialog({
           </Box>
 
           <Divider />
+          {order.returns.length > 0 ? (
+            <Box>
+              <Typography variant="h6" sx={{ mb: 1 }}>
+                {t('returns.history')}
+              </Typography>
+              <Stack spacing={1}>
+                {order.returns.map((returnRecord) => (
+                  <Card key={returnRecord.id} variant="outlined">
+                    <CardContent>
+                      <Stack
+                        direction={{ xs: 'column', sm: 'row' }}
+                        spacing={1}
+                        sx={{ justifyContent: 'space-between' }}
+                      >
+                        <Box>
+                          <Typography variant="subtitle1">{returnRecord.return_number}</Typography>
+                          <Typography variant="body2" color="text.secondary">
+                            {returnRecord.reason} · {returnRecord.processed_by_code}
+                          </Typography>
+                        </Box>
+                        <Typography variant="subtitle1" color="warning.main">
+                          {formatSyp(returnRecord.total_refund_syp, language, t('syp'))}
+                        </Typography>
+                      </Stack>
+                      <Stack spacing={0.5} sx={{ mt: 1 }}>
+                        {returnRecord.lines.map((line) => (
+                          <Typography key={line.id} variant="body2" color="text.secondary">
+                            {language.startsWith('ar')
+                              ? line.product_name_ar
+                              : line.product_name_en}{' '}
+                            · {line.quantity} · {t(`returns.${line.condition}`)}
+                          </Typography>
+                        ))}
+                      </Stack>
+                    </CardContent>
+                  </Card>
+                ))}
+              </Stack>
+            </Box>
+          ) : null}
+
+          {order.returns.length > 0 ? <Divider /> : null}
           <Stack spacing={0.75} sx={{ alignSelf: 'flex-end', minWidth: 280 }}>
             <AmountRow
               label={t('subtotal')}

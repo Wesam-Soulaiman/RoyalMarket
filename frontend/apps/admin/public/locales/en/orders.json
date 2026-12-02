@@ -94,6 +94,28 @@
     "printSheet": "Print picking sheet",
     "printInvoice": "Print invoice"
   },
+  "returns": {
+    "open": "Create return and refund",
+    "title": "Return order {{number}}",
+    "subtitle": "Create a return against invoice {{invoice}}",
+    "stockHint": "Saleable items return to available stock. Damaged items are recorded without increasing saleable stock.",
+    "noItems": "All invoice items have already been returned.",
+    "remaining": "Remaining returnable quantity: {{quantity}}",
+    "returnQuantity": "Return quantity",
+    "condition": "Item condition",
+    "saleable": "Saleable",
+    "damaged": "Damaged",
+    "reason": "Return reason",
+    "notes": "Additional notes",
+    "refundDelivery": "Refund delivery fee ({{amount}})",
+    "deliveryFullOnly": "The delivery fee can be refunded only when all remaining items are returned.",
+    "estimatedRefund": "Estimated cash refund",
+    "estimateHint": "The final amount is calculated by the server using the original invoice discount and prior returns.",
+    "confirm": "Complete return and refund",
+    "success": "Return {{number}} was completed. Refund: {{amount}}",
+    "error": "The return could not be completed.",
+    "history": "Returns and refunds"
+  },
   "customers": {
     "searchPlaceholder": "Search customers by name or phone",
     "loadError": "Customers could not be loaded.",

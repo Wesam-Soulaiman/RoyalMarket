@@ -40,6 +40,8 @@ class ReportPeriodSerializer(serializers.Serializer[Any]):
 
 class SalesMetricsSerializer(serializers.Serializer[Any]):
     sales_syp = serializers.DecimalField(max_digits=24, decimal_places=2)
+    refunds_syp = serializers.DecimalField(max_digits=24, decimal_places=2)
+    net_sales_syp = serializers.DecimalField(max_digits=24, decimal_places=2)
     orders_created = serializers.IntegerField()
     delivered_orders = serializers.IntegerField()
     cancelled_orders = serializers.IntegerField()
@@ -71,9 +73,21 @@ class ProcurementMetricsSerializer(serializers.Serializer[Any]):
     supplier_outstanding_usd = serializers.DecimalField(max_digits=24, decimal_places=4)
 
 
+class ReturnMetricsSerializer(serializers.Serializer[Any]):
+    return_count = serializers.IntegerField()
+    returned_quantity = serializers.DecimalField(max_digits=24, decimal_places=3)
+    saleable_quantity = serializers.DecimalField(max_digits=24, decimal_places=3)
+    damaged_quantity = serializers.DecimalField(max_digits=24, decimal_places=3)
+    product_refunds_syp = serializers.DecimalField(max_digits=24, decimal_places=2)
+    delivery_refunds_syp = serializers.DecimalField(max_digits=24, decimal_places=2)
+    total_refunds_syp = serializers.DecimalField(max_digits=24, decimal_places=2)
+
+
 class DailyMetricSerializer(serializers.Serializer[Any]):
     date = serializers.DateField()
     sales_syp = serializers.DecimalField(max_digits=24, decimal_places=2)
+    refunds_syp = serializers.DecimalField(max_digits=24, decimal_places=2)
+    net_sales_syp = serializers.DecimalField(max_digits=24, decimal_places=2)
     orders_created = serializers.IntegerField()
     cash_collected_syp = serializers.DecimalField(max_digits=24, decimal_places=2)
 
@@ -90,6 +104,7 @@ class DashboardReportSerializer(serializers.Serializer[Any]):
     sales = SalesMetricsSerializer()
     inventory = InventoryMetricsSerializer()
     procurement = ProcurementMetricsSerializer()
+    returns = ReturnMetricsSerializer()
     daily_series = DailyMetricSerializer(many=True)
     top_products = RankedMetricSerializer(many=True)
     top_categories = RankedMetricSerializer(many=True)

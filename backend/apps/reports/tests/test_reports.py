@@ -17,12 +17,15 @@ from apps.catalog.services import VariantInput, create_category, create_product
 from apps.delivery.services import assign_order_delivery, complete_delivery, start_delivery
 from apps.inventory.models import InventoryBalance
 from apps.inventory.services import set_opening_balance
+from apps.orders.models import Order, OrderReturnLine
 from apps.orders.services import (
     OrderLineInput,
     OrderLineReviewInput,
+    OrderReturnLineInput,
     accept_order,
     create_delivery_zone,
     create_order,
+    create_order_return,
     mark_order_ready,
     review_order_lines,
     set_active_exchange_rate,
@@ -204,6 +207,21 @@ def test_dashboard_report_returns_tenant_metrics_and_hides_profit_without_permis
         permission_codes=("reports.view_sales",),
     )
     assign_role(employee=employee, role=role)
+    delivered_order = Order.objects.get(organization=store.organization)
+    invoice_line = delivered_order.invoice.lines.get()
+    create_order_return(
+        delivered_order,
+        lines=(
+            OrderReturnLineInput(
+                invoice_line_id=invoice_line.id,
+                quantity=invoice_line.quantity,
+                condition=OrderReturnLine.Condition.DAMAGED,
+            ),
+        ),
+        reason="Damaged return for report",
+        refund_delivery_fee=False,
+        performed_by=employee,
+    )
     cache.clear()
     client = Client()
     client.force_login(user)
@@ -216,6 +234,8 @@ def test_dashboard_report_returns_tenant_metrics_and_hides_profit_without_permis
     assert response.status_code == 200
     payload = response.json()
     assert payload["sales"]["sales_syp"] == "30000.00"
+    assert payload["sales"]["refunds_syp"] == "30000.00"
+    assert payload["sales"]["net_sales_syp"] == "0.00"
     assert payload["sales"]["orders_created"] == 1
     assert payload["sales"]["delivered_orders"] == 1
     assert payload["sales"]["cash_collected_syp"] == "30000.00"
@@ -225,6 +245,8 @@ def test_dashboard_report_returns_tenant_metrics_and_hides_profit_without_permis
     assert payload["inventory"]["expiring_within_30_days"] == 1
     assert payload["procurement"]["purchases_usd"] == "10.0000"
     assert payload["procurement"]["supplier_outstanding_usd"] == "8.5000"
+    assert payload["returns"]["return_count"] == 1
+    assert payload["returns"]["damaged_quantity"] == "1.000"
     assert payload["top_products"][0]["name_en"] == "Juice"
     assert payload["top_categories"][0]["name_en"] == "Drinks"
 

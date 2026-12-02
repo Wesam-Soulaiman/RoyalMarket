@@ -8,8 +8,12 @@ from apps.orders.models import (
     InvoiceSequence,
     Order,
     OrderLine,
+    OrderReturn,
+    OrderReturnLine,
+    OrderReturnSequence,
     OrderSequence,
     OrderStatusEvent,
+    Refund,
     SalesExchangeRate,
 )
 
@@ -83,6 +87,7 @@ class OrderStatusEventAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
 
 admin.site.register(OrderSequence)
 admin.site.register(InvoiceSequence)
+admin.site.register(OrderReturnSequence)
 
 
 class InvoiceLineInline(admin.TabularInline):  # type: ignore[type-arg]
@@ -99,6 +104,54 @@ class InvoiceAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
     search_fields = ("invoice_number", "order__order_number", "customer_name", "customer_phone")
     readonly_fields = tuple(field.name for field in Invoice._meta.fields)
     inlines = (InvoiceLineInline,)
+
+    def has_add_permission(self, request: object) -> bool:
+        return False
+
+    def has_change_permission(self, request: object, obj: object | None = None) -> bool:
+        return False
+
+    def has_delete_permission(self, request: object, obj: object | None = None) -> bool:
+        return False
+
+
+class OrderReturnLineInline(admin.TabularInline):  # type: ignore[type-arg]
+    model = OrderReturnLine
+    extra = 0
+    can_delete = False
+    readonly_fields = tuple(field.name for field in OrderReturnLine._meta.fields)
+
+
+@admin.register(OrderReturn)
+class OrderReturnAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
+    list_display = (
+        "return_number",
+        "order",
+        "total_refund_syp",
+        "processed_by",
+        "processed_at",
+    )
+    list_filter = ("organization", "refund_delivery_fee")
+    search_fields = ("return_number", "order__order_number", "invoice__invoice_number")
+    readonly_fields = tuple(field.name for field in OrderReturn._meta.fields)
+    inlines = (OrderReturnLineInline,)
+
+    def has_add_permission(self, request: object) -> bool:
+        return False
+
+    def has_change_permission(self, request: object, obj: object | None = None) -> bool:
+        return False
+
+    def has_delete_permission(self, request: object, obj: object | None = None) -> bool:
+        return False
+
+
+@admin.register(Refund)
+class RefundAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
+    list_display = ("order_return", "invoice", "amount_syp", "method", "processed_at")
+    list_filter = ("organization", "method", "status")
+    search_fields = ("order_return__return_number", "invoice__invoice_number")
+    readonly_fields = tuple(field.name for field in Refund._meta.fields)
 
     def has_add_permission(self, request: object) -> bool:
         return False

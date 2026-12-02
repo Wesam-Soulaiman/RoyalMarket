@@ -38,7 +38,7 @@ class DashboardReportView(OrganizationAPIView):
             "reports.view_profit",
         )
         cache_key = (
-            f"reports:dashboard:v1:{organization_id}:{period.preset}:"
+            f"reports:dashboard:v2:{organization_id}:{period.preset}:"
             f"{period.date_from.isoformat()}:{period.date_to.isoformat()}:"
             f"profit={int(include_profit)}"
         )

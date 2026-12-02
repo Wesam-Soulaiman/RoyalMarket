@@ -19,11 +19,12 @@
     "to": "To"
   },
   "metrics": {
-    "sales": "Delivered sales",
+    "sales": "Net sales",
     "orders": "New orders",
     "averageOrder": "Average delivered order",
     "cashCollected": "Cash collected",
     "deliveredOrders": "{{count}} delivered orders",
+    "refunds": "Refunds: {{value}}",
     "activeOrders": "{{count}} active orders now",
     "completedBasis": "Based on delivered orders",
     "cashOutstanding": "Uncollected: {{value}}"
@@ -65,6 +66,14 @@
     "paid": "Paid in period",
     "periodOutstanding": "Period invoice balance",
     "totalOutstanding": "Total supplier balance"
+  },
+  "returns": {
+    "title": "Returns and refunds",
+    "subtitle": "Returns processed during the period",
+    "count": "Return documents",
+    "refunded": "Cash refunded",
+    "saleable": "Saleable quantity",
+    "damaged": "Damaged quantity"
   },
   "profit": {
     "title": "Estimated profit",

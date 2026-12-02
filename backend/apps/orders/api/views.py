@@ -32,19 +32,30 @@ from apps.orders.api.serializers import (
     OrderLinesReviewSerializer,
     OrderReadySerializer,
     OrderReasonSerializer,
+    OrderReturnCreateSerializer,
+    OrderReturnSerializer,
     OrderSerializer,
     OrderSummarySerializer,
     SalesExchangeRateSerializer,
     SalesExchangeRateWriteSerializer,
 )
-from apps.orders.models import CustomerAddress, DeliveryZone, Order, OrderLine, SalesExchangeRate
+from apps.orders.models import (
+    CustomerAddress,
+    DeliveryZone,
+    Order,
+    OrderLine,
+    OrderReturn,
+    SalesExchangeRate,
+)
 from apps.orders.services import (
     OrderLineInput,
     OrderLineReviewInput,
+    OrderReturnLineInput,
     accept_order,
     cancel_order,
     create_delivery_zone,
     create_order,
+    create_order_return,
     mark_order_ready,
     reject_order,
     review_order_lines,
@@ -79,6 +90,13 @@ def _order_queryset(organization_id: UUID) -> QuerySet[Order]:
             "status_events",
             "status_events__actor",
             "invoice__lines",
+            "invoice__lines__return_lines",
+            "invoice__refunds",
+            "returns",
+            "returns__processed_by",
+            "returns__lines",
+            "returns__refund",
+            "returns__refund__processed_by",
         )
     )
 
@@ -535,6 +553,10 @@ class OrderInvoiceReportView(OrganizationAPIView):
         if not hasattr(order, "invoice"):
             raise APIValidationError({"invoice": "The order does not have an invoice yet."})
         language = _report_language(request)
+        refunded_total = sum(
+            (refund.amount_syp for refund in order.invoice.refunds.all()),
+            Decimal("0.00"),
+        )
         html = render_to_string(
             "orders/invoice.html",
             {
@@ -542,6 +564,8 @@ class OrderInvoiceReportView(OrganizationAPIView):
                 "invoice": order.invoice,
                 "language": language,
                 "rtl": language == "ar",
+                "refunded_total": refunded_total,
+                "net_paid": max(order.invoice.total_syp - refunded_total, Decimal("0.00")),
             },
         )
         return HttpResponse(html)
@@ -593,6 +617,46 @@ class OrderCancelView(OrganizationAPIView):
             raise_api_validation_error(exc)
         order = _order_queryset(organization_id).get(id=order.id)
         return Response(OrderSerializer(order).data)
+
+
+class OrderReturnCreateView(OrganizationAPIView):
+    required_permissions = {"POST": "orders.refund"}
+
+    @extend_schema(
+        request=OrderReturnCreateSerializer,
+        responses={status.HTTP_201_CREATED: OrderReturnSerializer},
+    )
+    def post(self, request: Request, organization_id: UUID, order_id: UUID) -> Response:
+        serializer = OrderReturnCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        order = get_object_or_404(_order_queryset(organization_id), id=order_id)
+        data = serializer.validated_data
+        lines = [
+            OrderReturnLineInput(
+                invoice_line_id=cast(UUID, item["invoice_line_id"]),
+                quantity=cast(Decimal, item["quantity"]),
+                condition=cast(str, item["condition"]),
+            )
+            for item in cast(list[dict[str, object]], data["lines"])
+        ]
+        try:
+            return_record = create_order_return(
+                order,
+                lines=lines,
+                reason=cast(str, data["reason"]),
+                notes=cast(str, data.get("notes", "")),
+                refund_delivery_fee=cast(bool, data.get("refund_delivery_fee", False)),
+                performed_by=self.employee_profile,
+                audit_context=audit_context_from_request(request),
+            )
+        except DjangoValidationError as exc:
+            raise_api_validation_error(exc)
+        return_record = (
+            OrderReturn.objects.select_related("processed_by", "refund", "refund__processed_by")
+            .prefetch_related("lines")
+            .get(id=return_record.id, organization_id=organization_id)
+        )
+        return Response(OrderReturnSerializer(return_record).data, status=status.HTTP_201_CREATED)
 
 
 class OrderSummaryView(OrganizationAPIView):

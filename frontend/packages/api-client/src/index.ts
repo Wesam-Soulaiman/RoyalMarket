@@ -962,6 +962,55 @@ export interface InvoiceLine {
   unit_value: string;
   sale_type: ProductSaleType;
   sort_order: number;
+  returned_quantity: string;
+  remaining_returnable_quantity: string;
+  refunded_amount_syp: string;
+}
+
+export type OrderReturnCondition = 'saleable' | 'damaged';
+
+export interface OrderRefund {
+  id: string;
+  amount_syp: string;
+  method: 'cash';
+  status: 'completed';
+  notes: string;
+  processed_by_code: string;
+  processed_at: string;
+}
+
+export interface OrderReturnLineRecord {
+  id: string;
+  invoice_line_id: string;
+  variant_id: string;
+  quantity: string;
+  condition: OrderReturnCondition;
+  unit_refund_syp: string;
+  refund_amount_syp: string;
+  product_name_ar: string;
+  product_name_en: string;
+  variant_name_ar: string;
+  variant_name_en: string;
+  sku: string;
+  barcode: string;
+  unit: ProductUnit;
+  unit_value: string;
+  sort_order: number;
+}
+
+export interface OrderReturnRecord {
+  id: string;
+  return_number: string;
+  reason: string;
+  notes: string;
+  refund_delivery_fee: boolean;
+  product_refund_syp: string;
+  delivery_refund_syp: string;
+  total_refund_syp: string;
+  processed_by_code: string;
+  processed_at: string;
+  lines: OrderReturnLineRecord[];
+  refund: OrderRefund;
 }
 
 export interface OrderInvoice {
@@ -984,6 +1033,8 @@ export interface OrderInvoice {
   address_floor_or_landmark: string;
   issued_by_code: string;
   issued_at: string;
+  refunded_total_syp: string;
+  refundable_total_syp: string;
   lines: InvoiceLine[];
 }
 
@@ -1045,6 +1096,7 @@ export interface CustomerOrder {
   lines: OrderLine[];
   status_events: OrderStatusEvent[];
   invoice: OrderInvoice | null;
+  returns: OrderReturnRecord[];
   created_at: string;
   updated_at: string;
 }
@@ -1076,6 +1128,8 @@ export interface DashboardReportPeriod {
 
 export interface DashboardSalesMetrics {
   sales_syp: string;
+  refunds_syp: string;
+  net_sales_syp: string;
   orders_created: number;
   delivered_orders: number;
   cancelled_orders: number;
@@ -1103,9 +1157,21 @@ export interface DashboardProcurementMetrics {
   supplier_outstanding_usd: string;
 }
 
+export interface DashboardReturnMetrics {
+  return_count: number;
+  returned_quantity: string;
+  saleable_quantity: string;
+  damaged_quantity: string;
+  product_refunds_syp: string;
+  delivery_refunds_syp: string;
+  total_refunds_syp: string;
+}
+
 export interface DashboardDailyMetric {
   date: string;
   sales_syp: string;
+  refunds_syp: string;
+  net_sales_syp: string;
   orders_created: number;
   cash_collected_syp: string;
 }
@@ -1122,6 +1188,7 @@ export interface DashboardReport {
   sales: DashboardSalesMetrics;
   inventory: DashboardInventoryMetrics;
   procurement: DashboardProcurementMetrics;
+  returns: DashboardReturnMetrics;
   daily_series: DashboardDailyMetric[];
   top_products: DashboardRankedMetric[];
   top_categories: DashboardRankedMetric[];
@@ -1155,6 +1222,17 @@ export interface OrderCreatePayload {
 
 export interface OrderLineReviewPayload {
   lines: Array<{ line_id: string; fulfilled_quantity: string; reason?: string }>;
+}
+
+export interface OrderReturnCreatePayload {
+  reason: string;
+  notes?: string;
+  refund_delivery_fee?: boolean;
+  lines: Array<{
+    invoice_line_id: string;
+    quantity: string;
+    condition: OrderReturnCondition;
+  }>;
 }
 
 export type DeliveryStatus = 'assigned' | 'out_for_delivery' | 'delivered' | 'failed';
@@ -2369,6 +2447,17 @@ export const ordersApi = {
     const response = await apiClient.post<CustomerOrder>(
       organizationPath(organizationId, `orders/${orderId}/cancel/`),
       { reason },
+    );
+    return response.data;
+  },
+  createReturn: async (
+    organizationId: string,
+    orderId: string,
+    payload: OrderReturnCreatePayload,
+  ): Promise<OrderReturnRecord> => {
+    const response = await apiClient.post<OrderReturnRecord>(
+      organizationPath(organizationId, `orders/${orderId}/returns/`),
+      payload,
     );
     return response.data;
   },

@@ -21,7 +21,7 @@ from django.utils import timezone
 
 from apps.delivery.models import DeliveryAssignment
 from apps.inventory.models import InventoryBalance
-from apps.orders.models import Order, OrderLine
+from apps.orders.models import Order, OrderLine, OrderReturn, OrderReturnLine
 from apps.procurement.models import PurchaseInvoice, Supplier
 
 ZERO_SYP = Decimal("0.00")
@@ -136,6 +136,52 @@ def build_dashboard_report(
         fulfilled_quantity__gt=0,
         is_removed=False,
     )
+    period_returns = OrderReturn.objects.filter(
+        organization_id=organization_id,
+        processed_at__gte=period.start_at,
+        processed_at__lt=period.end_at,
+    )
+    return_metrics = period_returns.aggregate(
+        return_count=Count("id"),
+        product_refunds_syp=Coalesce(
+            Sum("product_refund_syp"),
+            Value(ZERO_SYP),
+            output_field=SYP_FIELD,
+        ),
+        delivery_refunds_syp=Coalesce(
+            Sum("delivery_refund_syp"),
+            Value(ZERO_SYP),
+            output_field=SYP_FIELD,
+        ),
+        total_refunds_syp=Coalesce(
+            Sum("total_refund_syp"),
+            Value(ZERO_SYP),
+            output_field=SYP_FIELD,
+        ),
+    )
+    period_return_lines = OrderReturnLine.objects.filter(
+        organization_id=organization_id,
+        order_return__processed_at__gte=period.start_at,
+        order_return__processed_at__lt=period.end_at,
+    )
+    return_line_metrics = period_return_lines.aggregate(
+        returned_quantity=Coalesce(
+            Sum("quantity"),
+            Value(Decimal("0.000")),
+            output_field=QUANTITY_FIELD,
+        ),
+        saleable_quantity=Coalesce(
+            Sum("quantity", filter=Q(condition=OrderReturnLine.Condition.SALEABLE)),
+            Value(Decimal("0.000")),
+            output_field=QUANTITY_FIELD,
+        ),
+        damaged_quantity=Coalesce(
+            Sum("quantity", filter=Q(condition=OrderReturnLine.Condition.DAMAGED)),
+            Value(Decimal("0.000")),
+            output_field=QUANTITY_FIELD,
+        ),
+    )
+    refunded_syp = Decimal(return_metrics["total_refunds_syp"])
     estimated_profit_syp: Decimal | None = None
     if include_profit:
         estimated_cost = ExpressionWrapper(
@@ -156,6 +202,32 @@ def build_dashboard_report(
                     output_field=SYP_FIELD,
                 )
             )["value"]
+        ).quantize(Decimal("0.01"))
+        returned_cost = ExpressionWrapper(
+            F("quantity")
+            * F("variant__purchase_cost_usd")
+            * F("order_return__order__exchange_rate_usd_to_syp"),
+            output_field=SYP_FIELD,
+        )
+        return_adjustments = period_return_lines.aggregate(
+            refunded_products=Coalesce(
+                Sum("refund_amount_syp"),
+                Value(ZERO_SYP),
+                output_field=SYP_FIELD,
+            ),
+            restored_cost=Coalesce(
+                Sum(
+                    returned_cost,
+                    filter=Q(condition=OrderReturnLine.Condition.SALEABLE),
+                ),
+                Value(ZERO_SYP),
+                output_field=SYP_FIELD,
+            ),
+        )
+        estimated_profit_syp = (
+            estimated_profit_syp
+            - Decimal(return_adjustments["refunded_products"])
+            + Decimal(return_adjustments["restored_cost"])
         ).quantize(Decimal("0.01"))
 
     inventory_balances = InventoryBalance.objects.filter(organization_id=organization_id)
@@ -207,7 +279,7 @@ def build_dashboard_report(
         ),
     )
 
-    daily_series = _daily_series(orders, completed_deliveries, period)
+    daily_series = _daily_series(orders, completed_deliveries, period_returns, period)
     top_products = list(
         delivered_lines.values("product_name_ar", "product_name_en")
         .annotate(
@@ -250,6 +322,8 @@ def build_dashboard_report(
         },
         "sales": {
             "sales_syp": sales_syp,
+            "refunds_syp": refunded_syp,
+            "net_sales_syp": sales_syp - refunded_syp,
             "orders_created": order_metrics["orders_created"],
             "delivered_orders": delivered_orders,
             "cancelled_orders": order_metrics["cancelled_orders"],
@@ -267,6 +341,10 @@ def build_dashboard_report(
             **period_purchases,
             "supplier_outstanding_usd": Decimal(supplier_outstanding["opening"])
             + Decimal(supplier_outstanding["invoices"]),
+        },
+        "returns": {
+            **return_metrics,
+            **return_line_metrics,
         },
         "daily_series": daily_series,
         "top_products": [
@@ -293,6 +371,7 @@ def build_dashboard_report(
 def _daily_series(
     orders: Any,
     deliveries: Any,
+    returns: Any,
     period: ReportPeriod,
 ) -> list[dict[str, Any]]:
     current_timezone = timezone.get_current_timezone()
@@ -321,14 +400,31 @@ def _daily_series(
         )
         .order_by("day")
     }
+    return_rows = {
+        item["day"]: item["refunds_syp"]
+        for item in returns.annotate(day=TruncDate("processed_at", tzinfo=current_timezone))
+        .values("day")
+        .annotate(
+            refunds_syp=Coalesce(
+                Sum("total_refund_syp"),
+                Value(ZERO_SYP),
+                output_field=SYP_FIELD,
+            )
+        )
+        .order_by("day")
+    }
     series: list[dict[str, Any]] = []
     day = period.date_from
     while day <= period.date_to:
         delivery = delivery_rows.get(day, {})
+        day_sales = delivery.get("sales_syp", ZERO_SYP)
+        day_refunds = return_rows.get(day, ZERO_SYP)
         series.append(
             {
                 "date": day,
-                "sales_syp": delivery.get("sales_syp", ZERO_SYP),
+                "sales_syp": day_sales,
+                "refunds_syp": day_refunds,
+                "net_sales_syp": day_sales - day_refunds,
                 "orders_created": order_rows.get(day, 0),
                 "cash_collected_syp": delivery.get("cash_collected_syp", ZERO_SYP),
             }

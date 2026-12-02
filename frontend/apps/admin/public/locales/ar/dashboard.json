@@ -19,11 +19,12 @@
     "to": "إلى تاريخ"
   },
   "metrics": {
-    "sales": "المبيعات المسلّمة",
+    "sales": "صافي المبيعات",
     "orders": "الطلبات الجديدة",
     "averageOrder": "متوسط الطلب المسلّم",
     "cashCollected": "النقد المحصّل",
     "deliveredOrders": "{{count}} طلب مسلّم",
+    "refunds": "المبالغ المستردة: {{value}}",
     "activeOrders": "{{count}} طلب نشط الآن",
     "completedBasis": "محسوب من الطلبات المسلّمة",
     "cashOutstanding": "غير محصّل: {{value}}"
@@ -65,6 +66,14 @@
     "paid": "المدفوع في الفترة",
     "periodOutstanding": "متبقي فواتير الفترة",
     "totalOutstanding": "إجمالي مستحقات الموردين"
+  },
+  "returns": {
+    "title": "المرتجعات والاستردادات",
+    "subtitle": "المرتجعات المنفذة ضمن الفترة",
+    "count": "عدد مستندات المرتجع",
+    "refunded": "النقد المسترد",
+    "saleable": "الكمية الصالحة للبيع",
+    "damaged": "الكمية التالفة"
   },
   "profit": {
     "title": "الربح التقديري",

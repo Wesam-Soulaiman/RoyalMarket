@@ -1,4 +1,5 @@
 import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
+import AssignmentReturnOutlinedIcon from '@mui/icons-material/AssignmentReturnOutlined';
 import CalendarMonthOutlinedIcon from '@mui/icons-material/CalendarMonthOutlined';
 import CategoryOutlinedIcon from '@mui/icons-material/CategoryOutlined';
 import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
@@ -126,8 +127,10 @@ export default function DashboardPage() {
     ? [
         {
           label: t('metrics.sales'),
-          value: formatSyp(data.sales.sales_syp, locale, t('currency.syp')),
-          hint: t('metrics.deliveredOrders', { count: data.sales.delivered_orders }),
+          value: formatSyp(data.sales.net_sales_syp, locale, t('currency.syp')),
+          hint: t('metrics.refunds', {
+            value: formatSyp(data.sales.refunds_syp, locale, t('currency.syp')),
+          }),
           icon: PaidOutlinedIcon,
           color: '#22B3A4',
         },
@@ -369,7 +372,7 @@ export default function DashboardPage() {
           </Grid>
 
           <Grid container spacing={3}>
-            <Grid size={{ xs: 12, md: 6, xl: data.sales.profit_visible ? 4 : 6 }}>
+            <Grid size={{ xs: 12, md: 6, xl: data.sales.profit_visible ? 3 : 4 }}>
               <OverviewCard
                 title={t('inventory.title')}
                 subtitle={t('inventory.subtitle')}
@@ -386,7 +389,7 @@ export default function DashboardPage() {
                 warning={data.inventory.low_stock + data.inventory.out_of_stock > 0}
               />
             </Grid>
-            <Grid size={{ xs: 12, md: 6, xl: data.sales.profit_visible ? 4 : 6 }}>
+            <Grid size={{ xs: 12, md: 6, xl: data.sales.profit_visible ? 3 : 4 }}>
               <OverviewCard
                 title={t('procurement.title')}
                 subtitle={t('procurement.subtitle')}
@@ -411,8 +414,31 @@ export default function DashboardPage() {
                 ]}
               />
             </Grid>
+            <Grid size={{ xs: 12, md: 6, xl: data.sales.profit_visible ? 3 : 4 }}>
+              <OverviewCard
+                title={t('returns.title')}
+                subtitle={t('returns.subtitle')}
+                icon={<AssignmentReturnOutlinedIcon />}
+                rows={[
+                  [t('returns.count'), formatNumber(data.returns.return_count, locale)],
+                  [
+                    t('returns.refunded'),
+                    formatSyp(data.returns.total_refunds_syp, locale, t('currency.syp')),
+                  ],
+                  [
+                    t('returns.saleable'),
+                    formatNumber(Number(data.returns.saleable_quantity), locale),
+                  ],
+                  [
+                    t('returns.damaged'),
+                    formatNumber(Number(data.returns.damaged_quantity), locale),
+                  ],
+                ]}
+                warning={data.returns.damaged_quantity !== '0.000'}
+              />
+            </Grid>
             {data.sales.profit_visible ? (
-              <Grid size={{ xs: 12, xl: 4 }}>
+              <Grid size={{ xs: 12, md: 6, xl: 3 }}>
                 <Card
                   sx={{
                     height: '100%',

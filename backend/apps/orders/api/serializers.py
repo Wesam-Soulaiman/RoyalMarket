@@ -11,7 +11,10 @@ from apps.orders.models import (
     InvoiceLine,
     Order,
     OrderLine,
+    OrderReturn,
+    OrderReturnLine,
     OrderStatusEvent,
+    Refund,
     SalesExchangeRate,
 )
 
@@ -204,6 +207,24 @@ class OrderLineSerializer(serializers.ModelSerializer[OrderLine]):
 
 class InvoiceLineSerializer(serializers.ModelSerializer[InvoiceLine]):
     variant_id = serializers.UUIDField(read_only=True)
+    returned_quantity = serializers.SerializerMethodField()
+    remaining_returnable_quantity = serializers.SerializerMethodField()
+    refunded_amount_syp = serializers.SerializerMethodField()
+
+    def get_returned_quantity(self, line: InvoiceLine) -> Decimal:
+        return sum(
+            (return_line.quantity for return_line in line.return_lines.all()),
+            Decimal("0.000"),
+        )
+
+    def get_remaining_returnable_quantity(self, line: InvoiceLine) -> Decimal:
+        return line.quantity - self.get_returned_quantity(line)
+
+    def get_refunded_amount_syp(self, line: InvoiceLine) -> Decimal:
+        return sum(
+            (return_line.refund_amount_syp for return_line in line.return_lines.all()),
+            Decimal("0.00"),
+        )
 
     class Meta:
         model = InvoiceLine
@@ -229,12 +250,91 @@ class InvoiceLineSerializer(serializers.ModelSerializer[InvoiceLine]):
             "unit_value",
             "sale_type",
             "sort_order",
+            "returned_quantity",
+            "remaining_returnable_quantity",
+            "refunded_amount_syp",
+        )
+
+
+class RefundSerializer(serializers.ModelSerializer[Refund]):
+    processed_by_code = serializers.CharField(source="processed_by.employee_code", read_only=True)
+
+    class Meta:
+        model = Refund
+        fields = (
+            "id",
+            "amount_syp",
+            "method",
+            "status",
+            "notes",
+            "processed_by_code",
+            "processed_at",
+        )
+
+
+class OrderReturnLineSerializer(serializers.ModelSerializer[OrderReturnLine]):
+    invoice_line_id = serializers.UUIDField(read_only=True)
+    variant_id = serializers.UUIDField(read_only=True)
+
+    class Meta:
+        model = OrderReturnLine
+        fields = (
+            "id",
+            "invoice_line_id",
+            "variant_id",
+            "quantity",
+            "condition",
+            "unit_refund_syp",
+            "refund_amount_syp",
+            "product_name_ar",
+            "product_name_en",
+            "variant_name_ar",
+            "variant_name_en",
+            "sku",
+            "barcode",
+            "unit",
+            "unit_value",
+            "sort_order",
+        )
+
+
+class OrderReturnSerializer(serializers.ModelSerializer[OrderReturn]):
+    processed_by_code = serializers.CharField(source="processed_by.employee_code", read_only=True)
+    lines = OrderReturnLineSerializer(many=True, read_only=True)
+    refund = RefundSerializer(read_only=True)
+
+    class Meta:
+        model = OrderReturn
+        fields = (
+            "id",
+            "return_number",
+            "reason",
+            "notes",
+            "refund_delivery_fee",
+            "product_refund_syp",
+            "delivery_refund_syp",
+            "total_refund_syp",
+            "processed_by_code",
+            "processed_at",
+            "lines",
+            "refund",
         )
 
 
 class InvoiceSerializer(serializers.ModelSerializer[Invoice]):
     issued_by_code = serializers.CharField(source="issued_by.employee_code", read_only=True)
     lines = InvoiceLineSerializer(many=True, read_only=True)
+    refunded_total_syp = serializers.SerializerMethodField()
+    refundable_total_syp = serializers.SerializerMethodField()
+
+    def get_refunded_total_syp(self, invoice: Invoice) -> Decimal:
+        return sum(
+            (refund.amount_syp for refund in invoice.refunds.all()),
+            Decimal("0.00"),
+        )
+
+    def get_refundable_total_syp(self, invoice: Invoice) -> Decimal:
+        return max(invoice.total_syp - self.get_refunded_total_syp(invoice), Decimal("0.00"))
 
     class Meta:
         model = Invoice
@@ -258,6 +358,8 @@ class InvoiceSerializer(serializers.ModelSerializer[Invoice]):
             "address_floor_or_landmark",
             "issued_by_code",
             "issued_at",
+            "refunded_total_syp",
+            "refundable_total_syp",
             "lines",
         )
 
@@ -289,6 +391,7 @@ class OrderSerializer(serializers.ModelSerializer[Order]):
     lines = OrderLineSerializer(many=True, read_only=True)
     status_events = OrderStatusEventSerializer(many=True, read_only=True)
     invoice = InvoiceSerializer(read_only=True, allow_null=True)
+    returns = OrderReturnSerializer(many=True, read_only=True)
     prepared_subtotal_syp = serializers.SerializerMethodField()
     prepared_discount_syp = serializers.SerializerMethodField()
     prepared_delivery_fee_syp = serializers.SerializerMethodField()
@@ -407,6 +510,7 @@ class OrderSerializer(serializers.ModelSerializer[Order]):
             "lines",
             "status_events",
             "invoice",
+            "returns",
             "created_at",
             "updated_at",
         )
@@ -468,6 +572,29 @@ class OrderReadySerializer(serializers.Serializer[Any]):
         if not value:
             raise serializers.ValidationError("Confirmation is required.")
         return value
+
+
+class OrderReturnLineWriteSerializer(serializers.Serializer[Any]):
+    invoice_line_id = serializers.UUIDField()
+    quantity = serializers.DecimalField(
+        max_digits=18,
+        decimal_places=3,
+        min_value=Decimal("0.001"),
+    )
+    condition = serializers.ChoiceField(choices=OrderReturnLine.Condition.values)
+
+
+class OrderReturnCreateSerializer(serializers.Serializer[Any]):
+    reason = serializers.CharField(max_length=500, trim_whitespace=True)
+    notes = serializers.CharField(
+        max_length=2000,
+        trim_whitespace=True,
+        allow_blank=True,
+        required=False,
+        default="",
+    )
+    refund_delivery_fee = serializers.BooleanField(required=False, default=False)
+    lines = OrderReturnLineWriteSerializer(many=True, allow_empty=False)
 
 
 class OrderSummarySerializer(serializers.Serializer[Any]):

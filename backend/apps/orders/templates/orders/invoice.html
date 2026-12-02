@@ -18,6 +18,7 @@
     .totals { width: 330px; margin-top: 16px; margin-inline-start: auto; }
     .totals div { display: flex; justify-content: space-between; padding: 7px 4px; border-bottom: 1px solid #dce7df; }
     .grand { font-size: 17px; font-weight: 700; color: #12633e; }
+    .refund { color: #a45b00; }
     .actions { margin: 14px 0; text-align: end; }
     button { border: 0; border-radius: 7px; padding: 9px 16px; color: #fff; background: #18794e; cursor: pointer; }
     footer { margin-top: 30px; text-align: center; color: #607067; }
@@ -51,6 +52,10 @@
     <div><span>{% if rtl %}الحسم{% else %}Discount{% endif %}</span><strong>{{ invoice.discount_syp }} SYP</strong></div>
     <div><span>{% if rtl %}التوصيل{% else %}Delivery{% endif %}</span><strong>{{ invoice.delivery_fee_syp }} SYP</strong></div>
     <div class="grand"><span>{% if rtl %}الإجمالي النهائي{% else %}Grand total{% endif %}</span><span>{{ invoice.total_syp }} SYP</span></div>
+    {% if refunded_total %}
+    <div class="refund"><span>{% if rtl %}المبلغ المسترد{% else %}Refunded{% endif %}</span><strong>-{{ refunded_total }} SYP</strong></div>
+    <div><span>{% if rtl %}الصافي بعد الاسترداد{% else %}Net after refund{% endif %}</span><strong>{{ net_paid }} SYP</strong></div>
+    {% endif %}
   </div>
   <footer>{% if rtl %}شكرًا لتسوقكم من رويال ماركت{% else %}Thank you for shopping at Royal Market{% endif %}</footer>
 </body>

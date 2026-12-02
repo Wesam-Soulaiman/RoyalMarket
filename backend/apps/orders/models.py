@@ -910,6 +910,278 @@ class InvoiceLine(TenantModel):
         return f"{self.invoice.invoice_number} — {self.product_name_ar}"
 
 
+class OrderReturnSequence(TenantModel):
+    organization = models.OneToOneField(
+        "organizations.Organization",
+        on_delete=models.PROTECT,
+        related_name="order_return_sequence",
+    )
+    next_number = models.PositiveBigIntegerField(default=1)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(next_number__gte=1),
+                name="orders_return_seq_positive",
+            )
+        ]
+
+
+class OrderReturn(TenantModel):
+    organization = models.ForeignKey(
+        "organizations.Organization",
+        on_delete=models.PROTECT,
+        related_name="order_returns",
+        db_index=False,
+    )
+    order = models.ForeignKey(
+        Order,
+        on_delete=models.PROTECT,
+        related_name="returns",
+        db_index=False,
+    )
+    invoice = models.ForeignKey(
+        Invoice,
+        on_delete=models.PROTECT,
+        related_name="returns",
+        db_index=False,
+    )
+    return_number = models.CharField(max_length=32)
+    reason = models.CharField(max_length=500)
+    notes = models.TextField(blank=True)
+    refund_delivery_fee = models.BooleanField(default=False)
+    product_refund_syp = models.DecimalField(max_digits=18, decimal_places=2)
+    delivery_refund_syp = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    total_refund_syp = models.DecimalField(max_digits=18, decimal_places=2)
+    processed_by = models.ForeignKey(
+        "accounts.EmployeeProfile",
+        on_delete=models.PROTECT,
+        related_name="processed_order_returns",
+    )
+    processed_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ("-processed_at", "-id")
+        indexes = [
+            models.Index(
+                fields=("organization", "-processed_at", "id"),
+                name="orders_return_list_idx",
+            ),
+            models.Index(
+                fields=("organization", "order", "-processed_at", "id"),
+                name="orders_return_order_idx",
+            ),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=("organization", "return_number"),
+                name="orders_return_org_number_uniq",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(product_refund_syp__gte=0)
+                & models.Q(delivery_refund_syp__gte=0)
+                & models.Q(total_refund_syp__gte=0),
+                name="orders_return_amounts_valid",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    total_refund_syp=(
+                        models.F("product_refund_syp") + models.F("delivery_refund_syp")
+                    )
+                ),
+                name="orders_return_total_equation",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(reason="") & models.Q(reason=Trim("reason")),
+                name="orders_return_reason_canon",
+            ),
+        ]
+
+    def clean(self) -> None:
+        super().clean()
+        self.reason = self.reason.strip()
+        self.notes = self.notes.strip()
+        errors: dict[str, str] = {}
+        if self.order_id and self.order.organization_id != self.organization_id:
+            errors["order"] = "The order belongs to another organization."
+        if self.invoice_id:
+            if self.invoice.organization_id != self.organization_id:
+                errors["invoice"] = "The invoice belongs to another organization."
+            elif self.order_id and self.invoice.order_id != self.order_id:
+                errors["invoice"] = "The invoice does not belong to the selected order."
+        if self.processed_by_id and self.processed_by.organization_id != self.organization_id:
+            errors["processed_by"] = "The employee belongs to another organization."
+        if errors:
+            raise ValidationError(errors)
+
+    def __str__(self) -> str:
+        return self.return_number
+
+
+class OrderReturnLine(TenantModel):
+    class Condition(models.TextChoices):
+        SALEABLE = "saleable", "Saleable"
+        DAMAGED = "damaged", "Damaged"
+
+    organization = models.ForeignKey(
+        "organizations.Organization",
+        on_delete=models.PROTECT,
+        related_name="order_return_lines",
+        db_index=False,
+    )
+    order_return = models.ForeignKey(
+        OrderReturn,
+        on_delete=models.PROTECT,
+        related_name="lines",
+        db_index=False,
+    )
+    invoice_line = models.ForeignKey(
+        InvoiceLine,
+        on_delete=models.PROTECT,
+        related_name="return_lines",
+        db_index=False,
+    )
+    variant = models.ForeignKey(
+        ProductVariant,
+        on_delete=models.PROTECT,
+        related_name="order_return_lines",
+        db_index=False,
+    )
+    quantity = models.DecimalField(max_digits=18, decimal_places=3)
+    condition = models.CharField(max_length=16, choices=Condition.choices)
+    unit_refund_syp = models.DecimalField(max_digits=18, decimal_places=2)
+    refund_amount_syp = models.DecimalField(max_digits=18, decimal_places=2)
+    product_name_ar = models.CharField(max_length=180)
+    product_name_en = models.CharField(max_length=180)
+    variant_name_ar = models.CharField(max_length=180)
+    variant_name_en = models.CharField(max_length=180)
+    sku = models.CharField(max_length=80, blank=True)
+    barcode = models.CharField(max_length=80, blank=True)
+    unit = models.CharField(max_length=16, choices=ProductVariant.Unit.choices)
+    unit_value = models.DecimalField(max_digits=18, decimal_places=3)
+    sort_order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ("order_return_id", "sort_order", "id")
+        indexes = [
+            models.Index(
+                fields=("organization", "order_return", "sort_order", "id"),
+                name="orders_ret_line_return_idx",
+            ),
+            models.Index(
+                fields=("organization", "invoice_line", "id"),
+                name="orders_ret_line_invoice_idx",
+            ),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=("order_return", "invoice_line"),
+                name="orders_ret_line_invoice_uniq",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(quantity__gt=0)
+                & models.Q(unit_refund_syp__gte=0)
+                & models.Q(refund_amount_syp__gte=0),
+                name="orders_ret_line_values_valid",
+            ),
+        ]
+
+    def clean(self) -> None:
+        super().clean()
+        errors: dict[str, str] = {}
+        for field_name in ("order_return", "invoice_line", "variant"):
+            related = getattr(self, field_name)
+            if related is not None and related.organization_id != self.organization_id:
+                errors[field_name] = "The related record belongs to another organization."
+        if (
+            self.order_return_id
+            and self.invoice_line_id
+            and self.invoice_line.invoice_id != self.order_return.invoice_id
+        ):
+            errors["invoice_line"] = "The line does not belong to the returned invoice."
+        if (
+            self.invoice_line_id
+            and self.variant_id
+            and self.invoice_line.variant_id != self.variant_id
+        ):
+            errors["variant"] = "The variant does not match the invoice line."
+        if errors:
+            raise ValidationError(errors)
+
+    def __str__(self) -> str:
+        return f"{self.order_return.return_number} — {self.product_name_ar}"
+
+
+class Refund(TenantModel):
+    class Method(models.TextChoices):
+        CASH = "cash", "Cash"
+
+    class Status(models.TextChoices):
+        COMPLETED = "completed", "Completed"
+
+    organization = models.ForeignKey(
+        "organizations.Organization",
+        on_delete=models.PROTECT,
+        related_name="refunds",
+        db_index=False,
+    )
+    order_return = models.OneToOneField(
+        OrderReturn,
+        on_delete=models.PROTECT,
+        related_name="refund",
+    )
+    invoice = models.ForeignKey(
+        Invoice,
+        on_delete=models.PROTECT,
+        related_name="refunds",
+        db_index=False,
+    )
+    amount_syp = models.DecimalField(max_digits=18, decimal_places=2)
+    method = models.CharField(max_length=16, choices=Method.choices, default=Method.CASH)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.COMPLETED)
+    notes = models.CharField(max_length=500, blank=True)
+    processed_by = models.ForeignKey(
+        "accounts.EmployeeProfile",
+        on_delete=models.PROTECT,
+        related_name="processed_refunds",
+    )
+    processed_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ("-processed_at", "-id")
+        indexes = [
+            models.Index(
+                fields=("organization", "invoice", "-processed_at", "id"),
+                name="orders_refund_invoice_idx",
+            )
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(amount_syp__gte=0),
+                name="orders_refund_amount_valid",
+            )
+        ]
+
+    def clean(self) -> None:
+        super().clean()
+        self.notes = self.notes.strip()
+        errors: dict[str, str] = {}
+        if self.order_return_id:
+            if self.order_return.organization_id != self.organization_id:
+                errors["order_return"] = "The return belongs to another organization."
+            elif self.invoice_id and self.order_return.invoice_id != self.invoice_id:
+                errors["invoice"] = "The refund invoice does not match the return invoice."
+        if self.invoice_id and self.invoice.organization_id != self.organization_id:
+            errors["invoice"] = "The invoice belongs to another organization."
+        if self.processed_by_id and self.processed_by.organization_id != self.organization_id:
+            errors["processed_by"] = "The employee belongs to another organization."
+        if errors:
+            raise ValidationError(errors)
+
+    def __str__(self) -> str:
+        return f"{self.order_return.return_number} — {self.amount_syp} SYP"
+
+
 class OrderStatusEvent(TenantModel):
     organization = models.ForeignKey(
         "organizations.Organization",

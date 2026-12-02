@@ -182,4 +182,7 @@ docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen 
 
 # بيانات تشغيلية للوحة التقارير مع طلب مسلّم ومحصّل عند توفر إسناد
 docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_reports --organization-slug=royal-market
+
+# مرتجع جزئي تجريبي مع استرداد نقدي وإعادة المنتج الصالح إلى المخزون
+docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_returns --organization-slug=royal-market
 ```

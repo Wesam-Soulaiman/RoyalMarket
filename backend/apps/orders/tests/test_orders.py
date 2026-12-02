@@ -18,14 +18,24 @@ from apps.catalog.models import ProductVariant
 from apps.catalog.services import VariantInput, create_category, create_product
 from apps.inventory.models import InventoryBalance, StockMovement
 from apps.inventory.services import set_opening_balance
-from apps.orders.models import DeliveryZone, Invoice, Order, SalesExchangeRate
+from apps.orders.models import (
+    DeliveryZone,
+    Invoice,
+    Order,
+    OrderReturn,
+    OrderReturnLine,
+    Refund,
+    SalesExchangeRate,
+)
 from apps.orders.services import (
     OrderLineInput,
     OrderLineReviewInput,
+    OrderReturnLineInput,
     accept_order,
     cancel_order,
     create_delivery_zone,
     create_order,
+    create_order_return,
     mark_order_ready,
     reject_order,
     review_order_lines,
@@ -390,6 +400,164 @@ def test_picking_adjusts_reservation_and_ready_issues_invoice_once() -> None:
 
 
 @pytest.mark.django_db
+def test_partial_then_full_return_refunds_discount_and_updates_stock_atomically() -> None:
+    store = _store()
+    variant = _variant(store)
+    balance = InventoryBalance.objects.get(warehouse=store.warehouse, variant=variant)
+    set_opening_balance(balance, quantity="5", reason="Opening stock")
+    customer = _customer(store, _zone(store))
+    employee = _employee(store)
+    set_active_exchange_rate(organization=store.organization, usd_to_syp="15000")
+    order = create_order(
+        organization=store.organization,
+        branch=store.branch,
+        warehouse=store.warehouse,
+        customer=customer,
+        lines=(OrderLineInput(variant_id=variant.id, quantity=Decimal("2")),),
+        idempotency_key=uuid4(),
+        discount_syp=Decimal("10000.00"),
+    )
+    order = start_order_picking(
+        accept_order(order, performed_by=employee),
+        performed_by=employee,
+    )
+    order_line = order.lines.get()
+    review_order_lines(
+        order,
+        lines=(
+            OrderLineReviewInput(
+                line_id=order_line.id,
+                fulfilled_quantity=Decimal("2"),
+            ),
+        ),
+        performed_by=employee,
+    )
+    order, invoice = mark_order_ready(order, performed_by=employee)
+    order.status = Order.Status.DELIVERED
+    order.full_clean()
+    order.save(update_fields=("status", "updated_at"))
+    invoice_line = invoice.lines.get()
+
+    first_return = create_order_return(
+        order,
+        lines=(
+            OrderReturnLineInput(
+                invoice_line_id=invoice_line.id,
+                quantity=Decimal("1"),
+                condition=OrderReturnLine.Condition.SALEABLE,
+            ),
+        ),
+        reason="Customer changed their mind",
+        refund_delivery_fee=False,
+        performed_by=employee,
+    )
+    partial_order = Order.objects.get(pk=order.pk)
+    partial_invoice = Invoice.objects.get(pk=invoice.pk)
+    balance.refresh_from_db()
+    assert first_return.product_refund_syp == Decimal("55000.00")
+    assert first_return.total_refund_syp == Decimal("55000.00")
+    assert partial_order.status == Order.Status.PARTIALLY_RETURNED
+    assert partial_invoice.status == Invoice.Status.PARTIALLY_REFUNDED
+    assert balance.on_hand == Decimal("4.000")
+
+    second_return = create_order_return(
+        partial_order,
+        lines=(
+            OrderReturnLineInput(
+                invoice_line_id=invoice_line.id,
+                quantity=Decimal("1"),
+                condition=OrderReturnLine.Condition.DAMAGED,
+            ),
+        ),
+        reason="Damaged package",
+        refund_delivery_fee=True,
+        performed_by=employee,
+    )
+    returned_order = Order.objects.get(pk=order.pk)
+    refunded_invoice = Invoice.objects.get(pk=invoice.pk)
+    balance.refresh_from_db()
+    assert second_return.product_refund_syp == Decimal("55000.00")
+    assert second_return.delivery_refund_syp == Decimal("10000.00")
+    assert second_return.total_refund_syp == Decimal("65000.00")
+    assert returned_order.status == Order.Status.RETURNED
+    assert refunded_invoice.status == Invoice.Status.REFUNDED
+    assert balance.on_hand == Decimal("4.000")
+    assert Refund.objects.filter(invoice=invoice).count() == 2
+    assert (
+        sum(
+            (refund.amount_syp for refund in Refund.objects.filter(invoice=invoice)),
+            Decimal("0.00"),
+        )
+        == invoice.total_syp
+    )
+    assert StockMovement.objects.filter(
+        reference_id=str(first_return.id),
+        movement_type=StockMovement.Type.RETURN_GOOD,
+        on_hand_delta=Decimal("1.000"),
+    ).exists()
+    assert StockMovement.objects.filter(
+        reference_id=str(second_return.id),
+        movement_type=StockMovement.Type.RETURN_DAMAGED,
+        on_hand_delta=Decimal("0.000"),
+    ).exists()
+    assert AuditLog.objects.filter(
+        action="orders.return.created",
+        resource_id=second_return.id,
+        actor=employee,
+    ).exists()
+
+
+@pytest.mark.django_db
+def test_return_rejects_excess_quantity_without_partial_writes() -> None:
+    store = _store()
+    variant = _variant(store)
+    balance = InventoryBalance.objects.get(warehouse=store.warehouse, variant=variant)
+    set_opening_balance(balance, quantity="3", reason="Opening stock")
+    customer = _customer(store, _zone(store))
+    employee = _employee(store)
+    set_active_exchange_rate(organization=store.organization, usd_to_syp="15000")
+    order = create_order(
+        organization=store.organization,
+        branch=store.branch,
+        warehouse=store.warehouse,
+        customer=customer,
+        lines=(OrderLineInput(variant_id=variant.id, quantity=Decimal("1")),),
+        idempotency_key=uuid4(),
+    )
+    order = start_order_picking(
+        accept_order(order, performed_by=employee),
+        performed_by=employee,
+    )
+    order_line = order.lines.get()
+    review_order_lines(
+        order,
+        lines=(OrderLineReviewInput(line_id=order_line.id, fulfilled_quantity=Decimal("1")),),
+        performed_by=employee,
+    )
+    order, invoice = mark_order_ready(order, performed_by=employee)
+    order.status = Order.Status.DELIVERED
+    order.save(update_fields=("status", "updated_at"))
+
+    with pytest.raises(ValidationError, match="exceeds the remaining"):
+        create_order_return(
+            order,
+            lines=(
+                OrderReturnLineInput(
+                    invoice_line_id=invoice.lines.get().id,
+                    quantity=Decimal("2"),
+                    condition=OrderReturnLine.Condition.SALEABLE,
+                ),
+            ),
+            reason="Invalid return",
+            refund_delivery_fee=False,
+            performed_by=employee,
+        )
+    balance.refresh_from_db()
+    assert balance.on_hand == Decimal("2.000")
+    assert not OrderReturn.objects.exists()
+
+
+@pytest.mark.django_db
 def test_actual_weight_can_increase_only_when_stock_is_available() -> None:
     store = _store()
     variant = _variant(store)
@@ -509,6 +677,7 @@ def test_orders_api_settings_create_accept_reject_and_customers() -> None:
             "orders.edit",
             "orders.cancel",
             "orders.prepare",
+            "orders.refund",
             "customers.view",
             "products.change_price",
         ),
@@ -643,6 +812,31 @@ def test_orders_api_settings_create_accept_reject_and_customers() -> None:
     invoice_report = client.get(invoice_report_url, {"lang": "en"})
     assert invoice_report.status_code == 200
     assert b"INV-00000001" in invoice_report.content
+    Order.objects.filter(id=order_id).update(status=Order.Status.DELIVERED)
+    return_url = reverse(
+        "orders-api:order-return",
+        kwargs={"organization_id": store.organization.id, "order_id": order_id},
+    )
+    return_response = _json_request(
+        client,
+        "post",
+        return_url,
+        {
+            "reason": "Customer returned the prepared item",
+            "refund_delivery_fee": True,
+            "lines": [
+                {
+                    "invoice_line_id": ready_response.json()["invoice"]["lines"][0]["id"],
+                    "quantity": "1.500",
+                    "condition": "saleable",
+                }
+            ],
+        },
+    )
+    assert return_response.status_code == 201
+    assert return_response.json()["return_number"] == "RET-00000001"
+    assert return_response.json()["refund"]["status"] == "completed"
+    assert Order.objects.get(id=order_id).status == Order.Status.RETURNED
     customers_url = reverse(
         "orders-api:customer-list",
         kwargs={"organization_id": store.organization.id},
@@ -682,3 +876,28 @@ def test_order_seeder_is_idempotent() -> None:
     )
     assert first_counts == second_counts
     assert first_counts == (1, 1, 2, 1, 4, 1)
+
+
+@pytest.mark.django_db
+def test_return_seeder_is_idempotent() -> None:
+    store = _store()
+    _employee(store)
+    call_command("seed_returns", organization_slug=store.organization.slug, stdout=StringIO())
+    first_counts = (
+        OrderReturn.objects.filter(organization=store.organization).count(),
+        Refund.objects.filter(organization=store.organization).count(),
+        StockMovement.objects.filter(
+            organization=store.organization,
+            movement_type=StockMovement.Type.RETURN_GOOD,
+        ).count(),
+    )
+    call_command("seed_returns", organization_slug=store.organization.slug, stdout=StringIO())
+    second_counts = (
+        OrderReturn.objects.filter(organization=store.organization).count(),
+        Refund.objects.filter(organization=store.organization).count(),
+        StockMovement.objects.filter(
+            organization=store.organization,
+            movement_type=StockMovement.Type.RETURN_GOOD,
+        ).count(),
+    )
+    assert first_counts == second_counts == (1, 1, 1)

@@ -15,6 +15,7 @@ from apps.orders.api.views import (
     OrderPickingReportView,
     OrderReadyView,
     OrderRejectView,
+    OrderReturnCreateView,
     OrderStartPickingView,
     OrderSummaryView,
 )
@@ -54,4 +55,5 @@ urlpatterns = [
     ),
     path("<uuid:order_id>/reject/", OrderRejectView.as_view(), name="order-reject"),
     path("<uuid:order_id>/cancel/", OrderCancelView.as_view(), name="order-cancel"),
+    path("<uuid:order_id>/returns/", OrderReturnCreateView.as_view(), name="order-return"),
 ]

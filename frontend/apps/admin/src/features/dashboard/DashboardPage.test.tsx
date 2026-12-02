@@ -64,6 +64,8 @@ const report = {
   },
   sales: {
     sales_syp: '30000.00',
+    refunds_syp: '0.00',
+    net_sales_syp: '30000.00',
     orders_created: 1,
     delivered_orders: 1,
     cancelled_orders: 0,
@@ -88,10 +90,21 @@ const report = {
     period_outstanding_usd: '5.0000',
     supplier_outstanding_usd: '7.5000',
   },
+  returns: {
+    return_count: 0,
+    returned_quantity: '0.000',
+    saleable_quantity: '0.000',
+    damaged_quantity: '0.000',
+    product_refunds_syp: '0.00',
+    delivery_refunds_syp: '0.00',
+    total_refunds_syp: '0.00',
+  },
   daily_series: [
     {
       date: '2026-12-01',
       sales_syp: '30000.00',
+      refunds_syp: '0.00',
+      net_sales_syp: '30000.00',
       orders_created: 1,
       cash_collected_syp: '30000.00',
     },

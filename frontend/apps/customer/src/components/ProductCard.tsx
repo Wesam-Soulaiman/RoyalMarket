@@ -38,7 +38,18 @@ export function ProductCard({ product }: { product: StorefrontProduct }) {
   return (
     <article className="product-card" data-testid="product-card" data-product-slug={product.slug}>
       <div className="product-card__visual">
-        {discount ? <span className="product-card__offer">-{discount}%</span> : null}
+        {variant.promotion ? (
+          <span className="product-card__offer">
+            {variant.promotion.discount_type === 'percentage'
+              ? `-${Number(variant.promotion.value)}%`
+              : t('product.buyGetOffer', {
+                  buy: variant.promotion.buy_quantity,
+                  get: variant.promotion.get_quantity,
+                })}
+          </span>
+        ) : discount ? (
+          <span className="product-card__offer">-{discount}%</span>
+        ) : null}
         <Tooltip title={isFavorite ? t('product.favoriteRemove') : t('product.favoriteAdd')}>
           <IconButton
             className="product-card__favorite"

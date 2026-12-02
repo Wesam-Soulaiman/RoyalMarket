@@ -707,6 +707,13 @@ function OrderDetailsDialog({
                 t('syp'),
               )}
             />
+            {order.discounts.map((item) => (
+              <AmountRow
+                key={item.id}
+                label={`${language.startsWith('ar') ? item.source_name_ar : item.source_name_en}${item.code ? ` (${item.code})` : ''}`}
+                value={`-${formatSyp(item.final_amount_syp ?? item.amount_syp, language, t('syp'))}`}
+              />
+            ))}
             <AmountRow
               label={t('deliveryFee')}
               value={formatSyp(

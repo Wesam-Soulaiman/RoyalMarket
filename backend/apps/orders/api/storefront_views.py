@@ -54,7 +54,7 @@ def _order_queryset(
     return (
         Order.objects.filter(organization=organization, customer=customer)
         .select_related("invoice")
-        .prefetch_related("lines", "status_events")
+        .prefetch_related("lines", "status_events", "discounts")
         .order_by("-created_at", "id")
     )
 
@@ -196,6 +196,7 @@ class StorefrontOrderListCreateView(APIView):
                 lines=lines,
                 idempotency_key=idempotency_key,
                 notes=cast(str, data.get("notes", "")),
+                coupon_code=cast(str, data.get("coupon_code", "")),
                 audit_context=audit_context_from_request(request),
             )
         except DjangoValidationError as exc:

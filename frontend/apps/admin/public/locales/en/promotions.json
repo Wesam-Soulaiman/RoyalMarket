@@ -1,0 +1,82 @@
+{
+  "title": "Promotions & coupons",
+  "subtitle": "Create automatic discounts and time-bound coupons with precise targeting.",
+  "tabs": { "promotions": "Automatic promotions", "coupons": "Coupons" },
+  "summary": {
+    "activePromotions": "Active promotions",
+    "activeCoupons": "Active coupons",
+    "totalUses": "Total uses",
+    "totalDiscount": "Total discounts"
+  },
+  "searchPlaceholder": "Search by name or coupon code...",
+  "showInactive": "Show inactive",
+  "emptyTitle": "No marketing rules yet",
+  "emptyDescription": "Create the first promotion or coupon to price discounts at checkout.",
+  "table": {
+    "name": "Name",
+    "rule": "Rule",
+    "period": "Period",
+    "uses": "Uses",
+    "status": "Status",
+    "actions": "Actions"
+  },
+  "type": {
+    "percentage": "Percentage",
+    "fixed_amount": "Fixed amount",
+    "buy_x_get_y": "Buy X, get Y"
+  },
+  "scope": {
+    "order": "Entire order",
+    "category": "Selected categories",
+    "product": "Selected products",
+    "variant": "Selected variants"
+  },
+  "rule": {
+    "percentage": "{{value}}% off",
+    "fixed": "{{value}} SYP off",
+    "buyGet": "Buy {{buy}}, get {{get}}"
+  },
+  "status": { "current": "Running now", "scheduled": "Scheduled/ended", "inactive": "Inactive" },
+  "actions": {
+    "addPromotion": "Add promotion",
+    "addCoupon": "Add coupon",
+    "edit": "Edit",
+    "activate": "Activate",
+    "deactivate": "Deactivate",
+    "save": "Save",
+    "cancel": "Cancel"
+  },
+  "form": {
+    "create": { "promotion": "Create automatic promotion", "coupon": "Create coupon" },
+    "edit": { "promotion": "Edit promotion", "coupon": "Edit coupon" },
+    "code": "Coupon code",
+    "nameAr": "Arabic name",
+    "nameEn": "English name",
+    "descriptionAr": "Arabic description",
+    "descriptionEn": "English description",
+    "discountType": "Discount type",
+    "scope": "Scope",
+    "percentage": "Percentage %",
+    "amount": "Discount in SYP",
+    "buyQuantity": "Buy quantity",
+    "getQuantity": "Free quantity",
+    "targets": "Targets",
+    "selectedTargets": "{{count}} selected",
+    "startsAt": "Starts at",
+    "endsAt": "Ends at",
+    "minimum": "Minimum order (optional)",
+    "maximum": "Discount cap (optional)",
+    "priority": "Priority (lower wins ties)",
+    "totalLimit": "Total usage limit (optional)",
+    "customerLimit": "Limit per customer",
+    "active": "Active",
+    "combineCoupon": "Can stack with an eligible coupon",
+    "combinePromotion": "Can stack with an eligible promotion"
+  },
+  "messages": {
+    "saved": "The rule was saved.",
+    "statusSaved": "Status updated.",
+    "saveError": "Could not save the rule.",
+    "loadError": "Could not load promotions and coupons."
+  }
+}

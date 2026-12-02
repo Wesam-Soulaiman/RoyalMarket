@@ -247,6 +247,13 @@ def test_dashboard_report_returns_tenant_metrics_and_hides_profit_without_permis
     assert payload["procurement"]["supplier_outstanding_usd"] == "8.5000"
     assert payload["returns"]["return_count"] == 1
     assert payload["returns"]["damaged_quantity"] == "1.000"
+    assert payload["marketing"] == {
+        "total_discount_syp": "0.00",
+        "promotion_discount_syp": "0.00",
+        "coupon_discount_syp": "0.00",
+        "promotion_uses": 0,
+        "coupon_uses": 0,
+    }
     assert payload["top_products"][0]["name_en"] == "Juice"
     assert payload["top_categories"][0]["name_en"] == "Drinks"
 

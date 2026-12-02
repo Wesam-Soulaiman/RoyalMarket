@@ -4,6 +4,7 @@ from typing import Any
 from rest_framework import serializers
 
 from apps.orders.models import DeliveryZone, Invoice, Order, OrderLine, OrderStatusEvent
+from apps.promotions.models import OrderDiscount
 
 
 class StorefrontDeliveryZoneSerializer(serializers.ModelSerializer[DeliveryZone]):
@@ -33,6 +34,13 @@ class StorefrontCheckoutSerializer(serializers.Serializer[Any]):
     idempotency_key = serializers.UUIDField()
     notes = serializers.CharField(
         max_length=1000,
+        allow_blank=True,
+        trim_whitespace=True,
+        required=False,
+        default="",
+    )
+    coupon_code = serializers.CharField(
+        max_length=40,
         allow_blank=True,
         trim_whitespace=True,
         required=False,
@@ -80,10 +88,27 @@ class StorefrontInvoiceSummarySerializer(serializers.ModelSerializer[Invoice]):
         read_only_fields = fields
 
 
+class StorefrontOrderDiscountSerializer(serializers.ModelSerializer[OrderDiscount]):
+    class Meta:
+        model = OrderDiscount
+        fields = (
+            "id",
+            "source",
+            "source_name_ar",
+            "source_name_en",
+            "code",
+            "discount_type",
+            "amount_syp",
+            "final_amount_syp",
+        )
+        read_only_fields = fields
+
+
 class StorefrontOrderSerializer(serializers.ModelSerializer[Order]):
     lines = StorefrontOrderLineSerializer(many=True, read_only=True)
     status_events = StorefrontOrderStatusEventSerializer(many=True, read_only=True)
     invoice = StorefrontInvoiceSummarySerializer(read_only=True, allow_null=True)
+    discounts = StorefrontOrderDiscountSerializer(many=True, read_only=True)
 
     class Meta:
         model = Order
@@ -114,6 +139,7 @@ class StorefrontOrderSerializer(serializers.ModelSerializer[Order]):
             "lines",
             "status_events",
             "invoice",
+            "discounts",
             "created_at",
             "updated_at",
         )

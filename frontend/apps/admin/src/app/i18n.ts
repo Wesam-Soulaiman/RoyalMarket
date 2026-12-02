@@ -27,6 +27,7 @@ void i18n
       'roles',
       'audit',
       'dashboard',
+      'promotions',
     ],
     load: 'languageOnly',
     interpolation: { escapeValue: false },

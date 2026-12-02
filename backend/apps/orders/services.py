@@ -359,12 +359,13 @@ def upsert_customer_address(
     return address
 
 
-def _prepare_order_lines(
+def prepare_order_lines(
     *,
     organization: Organization,
     warehouse: Warehouse,
     lines: Iterable[OrderLineInput],
     exchange_rate: Decimal,
+    lock_inventory: bool = True,
 ) -> list[PreparedOrderLine]:
     raw_lines = list(lines)
     if not raw_lines:
@@ -384,17 +385,19 @@ def _prepare_order_lines(
     }
     if len(variants) != len(variant_ids):
         raise ValidationError({"lines": "One or more product variants are unavailable."})
-    for variant in variants.values():
-        ensure_variant_balances(variant)
+    if lock_inventory:
+        for variant in variants.values():
+            ensure_variant_balances(variant)
+    balance_queryset = InventoryBalance.objects.all()
+    if lock_inventory:
+        balance_queryset = balance_queryset.select_for_update()
     balances = {
         balance.variant_id: balance
-        for balance in InventoryBalance.objects.select_for_update()
-        .filter(
+        for balance in balance_queryset.filter(
             organization=organization,
             warehouse=warehouse,
             variant_id__in=variant_ids,
-        )
-        .order_by("id")
+        ).order_by("id")
     }
     if len(balances) != len(variant_ids):
         raise ValidationError({"lines": "Inventory balance is missing for one or more products."})
@@ -490,6 +493,7 @@ def create_order(
     idempotency_key: UUID,
     notes: str = "",
     discount_syp: Decimal | int | str = Decimal("0"),
+    coupon_code: str = "",
     performed_by: EmployeeProfile | None = None,
     audit_context: AuditContext | None = None,
 ) -> Order:
@@ -559,7 +563,7 @@ def create_order(
         .first()
     )
     exchange_rate = active_rate.usd_to_syp if active_rate is not None else Decimal("1.0000")
-    prepared_lines = _prepare_order_lines(
+    prepared_lines = prepare_order_lines(
         organization=locked_organization,
         warehouse=warehouse,
         lines=lines,
@@ -570,10 +574,31 @@ def create_order(
     ):
         raise ValidationError({"exchange_rate": "Set an active USD to SYP exchange rate first."})
 
-    subtotal = sum((line.line_total_syp for line in prepared_lines), Decimal("0.00"))
-    normalized_discount = _decimal(discount_syp, field="discount_syp", step=MONEY_STEP)
-    if normalized_discount > subtotal:
-        raise ValidationError({"discount_syp": "The discount cannot exceed the subtotal."})
+    from apps.promotions.services import (
+        PricingLineInput,
+        calculate_checkout_pricing,
+        persist_order_discounts,
+    )
+
+    manual_discount = _decimal(discount_syp, field="discount_syp", step=MONEY_STEP)
+    pricing = calculate_checkout_pricing(
+        organization=locked_organization,
+        customer=customer,
+        lines=(
+            PricingLineInput(
+                variant=line.variant,
+                quantity=line.quantity,
+                unit_price_syp=line.unit_price_syp,
+                gross_syp=line.line_total_syp,
+            )
+            for line in prepared_lines
+        ),
+        coupon_code=coupon_code,
+        manual_discount_syp=manual_discount,
+        lock_coupon=True,
+    )
+    subtotal = pricing.subtotal_syp
+    normalized_discount = pricing.discount_syp
     zone = address.delivery_zone
     if zone.minimum_order_syp is not None and subtotal < zone.minimum_order_syp:
         raise ValidationError(
@@ -614,6 +639,7 @@ def create_order(
     )
     order.full_clean()
     order.save(force_insert=True)
+    saved_lines: dict[UUID, OrderLine] = {}
     for sort_order, line in enumerate(prepared_lines):
         variant = line.variant
         record = OrderLine(
@@ -644,6 +670,7 @@ def create_order(
         )
         record.full_clean()
         record.save(force_insert=True)
+        saved_lines[variant.id] = record
         reserve_stock(
             line.balance,
             quantity=line.quantity,
@@ -653,6 +680,12 @@ def create_order(
             reference_id=str(order.id),
             audit_context=audit_context,
         )
+    persist_order_discounts(
+        order=order,
+        pricing=pricing,
+        order_lines=saved_lines,
+        customer=customer,
+    )
     _create_status_event(order, from_status="", to_status=Order.Status.NEW, actor=performed_by)
     record_audit_event(
         organization=locked_organization,
@@ -661,7 +694,19 @@ def create_order(
         resource_type="orders.order",
         resource_id=order.id,
         new_values=_order_values(order),
-        metadata={"line_count": len(prepared_lines)},
+        metadata={
+            "line_count": len(prepared_lines),
+            "coupon_code": pricing.coupon_code,
+            "discount_sources": [
+                {
+                    "source": application.source,
+                    "source_id": application.source_id,
+                    "code": application.code,
+                    "amount_syp": application.amount_syp,
+                }
+                for application in pricing.applications
+            ],
+        },
         context=audit_context,
     )
     return order
@@ -879,12 +924,40 @@ def review_order_lines(
 def _prepared_amounts(
     order: Order,
     lines: Iterable[OrderLine],
-) -> tuple[Decimal, Decimal, Decimal, Decimal]:
+) -> tuple[Decimal, Decimal, Decimal, Decimal, dict[UUID, Decimal]]:
+    line_list = list(lines)
     subtotal = sum(
-        (line.final_line_total_syp or Decimal("0.00") for line in lines),
+        (line.final_line_total_syp or Decimal("0.00") for line in line_list),
         Decimal("0.00"),
     )
-    discount = min(order.discount_syp, subtotal)
+    from apps.promotions.services import finalize_order_discounts
+
+    line_discounts = finalize_order_discounts(order, line_list)
+    has_persisted_discounts = order.discounts.exists()
+    if has_persisted_discounts:
+        discount = min(sum(line_discounts.values(), Decimal("0.00")), subtotal)
+    else:
+        discount = min(order.discount_syp, subtotal)
+        active_lines = [
+            line
+            for line in line_list
+            if not line.is_removed and (line.final_line_total_syp or Decimal("0.00")) > 0
+        ]
+        remaining = discount
+        for index, line in enumerate(active_lines):
+            gross = line.final_line_total_syp or Decimal("0.00")
+            if index == len(active_lines) - 1:
+                allocated = min(remaining, gross)
+            elif subtotal > 0:
+                allocated = (discount * gross / subtotal).quantize(
+                    MONEY_STEP,
+                    rounding=ROUND_HALF_UP,
+                )
+                allocated = min(allocated, gross, remaining)
+            else:
+                allocated = Decimal("0.00")
+            line_discounts[line.id] = allocated
+            remaining -= allocated
     delivery_fee = order.delivery_zone_fee_syp
     if (
         order.delivery_zone_free_threshold_syp is not None
@@ -892,7 +965,7 @@ def _prepared_amounts(
     ):
         delivery_fee = Decimal("0.00")
     total = subtotal - discount + delivery_fee
-    return subtotal, discount, delivery_fee, total
+    return subtotal, discount, delivery_fee, total, line_discounts
 
 
 def _next_invoice_number(organization: Organization) -> str:
@@ -974,7 +1047,7 @@ def mark_order_ready(
         line.full_clean()
         line.save(update_fields=("reserved_quantity", "updated_at"))
 
-    subtotal, discount, delivery_fee, total = _prepared_amounts(locked, lines)
+    subtotal, discount, delivery_fee, total, line_discounts = _prepared_amounts(locked, lines)
     previous_status = locked.status
     old_values = _order_values(locked)
     issued_at = timezone.now()
@@ -1036,6 +1109,7 @@ def mark_order_ready(
             original_currency=line.original_currency,
             exchange_rate_usd_to_syp=line.exchange_rate_usd_to_syp,
             unit_price_syp=line.unit_price_syp,
+            discount_syp=line_discounts.get(line.id, Decimal("0.00")),
             line_total_syp=line_total,
             product_name_ar=line.product_name_ar,
             product_name_en=line.product_name_en,
@@ -1158,6 +1232,9 @@ def reject_order(
             "updated_at",
         )
     )
+    from apps.promotions.services import release_coupon_redemption
+
+    release_coupon_redemption(locked)
     _create_status_event(
         locked,
         from_status=previous_status,
@@ -1222,6 +1299,9 @@ def cancel_order(
             "updated_at",
         )
     )
+    from apps.promotions.services import release_coupon_redemption
+
+    release_coupon_redemption(locked)
     _create_status_event(
         locked,
         from_status=previous_status,
@@ -1260,6 +1340,9 @@ def _invoice_line_net_amounts(
     invoice: Invoice,
     lines: list[InvoiceLine],
 ) -> dict[UUID, Decimal]:
+    exact_discount = sum((line.discount_syp for line in lines), Decimal("0.00"))
+    if exact_discount == invoice.discount_syp:
+        return {line.id: line.line_total_syp - line.discount_syp for line in lines}
     remaining_discount = invoice.discount_syp
     net_amounts: dict[UUID, Decimal] = {}
     for index, line in enumerate(lines):

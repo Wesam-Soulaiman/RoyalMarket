@@ -83,6 +83,14 @@ class ReturnMetricsSerializer(serializers.Serializer[Any]):
     total_refunds_syp = serializers.DecimalField(max_digits=24, decimal_places=2)
 
 
+class MarketingMetricsSerializer(serializers.Serializer[Any]):
+    total_discount_syp = serializers.DecimalField(max_digits=24, decimal_places=2)
+    promotion_discount_syp = serializers.DecimalField(max_digits=24, decimal_places=2)
+    coupon_discount_syp = serializers.DecimalField(max_digits=24, decimal_places=2)
+    promotion_uses = serializers.IntegerField()
+    coupon_uses = serializers.IntegerField()
+
+
 class DailyMetricSerializer(serializers.Serializer[Any]):
     date = serializers.DateField()
     sales_syp = serializers.DecimalField(max_digits=24, decimal_places=2)
@@ -105,6 +113,7 @@ class DashboardReportSerializer(serializers.Serializer[Any]):
     inventory = InventoryMetricsSerializer()
     procurement = ProcurementMetricsSerializer()
     returns = ReturnMetricsSerializer()
+    marketing = MarketingMetricsSerializer()
     daily_series = DailyMetricSerializer(many=True)
     top_products = RankedMetricSerializer(many=True)
     top_categories = RankedMetricSerializer(many=True)

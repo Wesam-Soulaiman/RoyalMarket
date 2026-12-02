@@ -12,6 +12,7 @@ import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
 import LocalMallOutlinedIcon from '@mui/icons-material/LocalMallOutlined';
 import LocalShippingOutlinedIcon from '@mui/icons-material/LocalShippingOutlined';
+import LocalOfferOutlinedIcon from '@mui/icons-material/LocalOfferOutlined';
 import MenuRoundedIcon from '@mui/icons-material/MenuRounded';
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 import SellOutlinedIcon from '@mui/icons-material/SellOutlined';
@@ -60,7 +61,7 @@ interface NavItem {
   icon: ElementType<SvgIconProps>;
   permission?: string;
   anyPermissions?: string[];
-  section: 'overview' | 'catalog' | 'procurement' | 'sales' | 'access' | 'system';
+  section: 'overview' | 'catalog' | 'procurement' | 'sales' | 'marketing' | 'access' | 'system';
 }
 
 const navItems: NavItem[] = [
@@ -127,6 +128,13 @@ const navItems: NavItem[] = [
     icon: LocalShippingOutlinedIcon,
     anyPermissions: ['orders.assign_delivery', 'delivery.view_assigned'],
     section: 'sales',
+  },
+  {
+    labelKey: 'promotions',
+    path: '/marketing/promotions',
+    icon: LocalOfferOutlinedIcon,
+    permission: 'promotions.manage',
+    section: 'marketing',
   },
   {
     labelKey: 'employees',

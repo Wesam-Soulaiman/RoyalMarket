@@ -78,6 +78,7 @@ class StorefrontVariantSerializer(serializers.ModelSerializer[ProductVariant]):
     available_quantity = serializers.SerializerMethodField()
     sale_price_syp = serializers.SerializerMethodField()
     offer_price_syp = serializers.SerializerMethodField()
+    promotion = serializers.SerializerMethodField()
 
     def _exchange_rate(self) -> Decimal | None:
         value = self.context.get("exchange_rate")
@@ -103,6 +104,13 @@ class StorefrontVariantSerializer(serializers.ModelSerializer[ProductVariant]):
     def get_offer_price_syp(self, variant: ProductVariant) -> str | None:
         return self._to_syp(variant.offer_price, variant.sale_currency)
 
+    def get_promotion(self, variant: ProductVariant) -> dict[str, Any] | None:
+        values = self.context.get("promotion_map")
+        if not isinstance(values, dict):
+            return None
+        promotion = values.get(variant.id)
+        return promotion if isinstance(promotion, dict) else None
+
     class Meta:
         model = ProductVariant
         fields = (
@@ -117,6 +125,7 @@ class StorefrontVariantSerializer(serializers.ModelSerializer[ProductVariant]):
             "offer_price",
             "sale_price_syp",
             "offer_price_syp",
+            "promotion",
             "available_quantity",
             "sort_order",
             "is_default",

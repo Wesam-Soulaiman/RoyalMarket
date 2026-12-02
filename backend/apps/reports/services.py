@@ -23,6 +23,7 @@ from apps.delivery.models import DeliveryAssignment
 from apps.inventory.models import InventoryBalance
 from apps.orders.models import Order, OrderLine, OrderReturn, OrderReturnLine
 from apps.procurement.models import PurchaseInvoice, Supplier
+from apps.promotions.models import OrderDiscount
 
 ZERO_SYP = Decimal("0.00")
 ZERO_USD = Decimal("0.0000")
@@ -136,6 +137,48 @@ def build_dashboard_report(
         fulfilled_quantity__gt=0,
         is_removed=False,
     )
+    delivered_discounts = OrderDiscount.objects.filter(
+        organization_id=organization_id,
+        order__delivery_assignment__status=DeliveryAssignment.Status.DELIVERED,
+        order__delivery_assignment__completed_at__gte=period.start_at,
+        order__delivery_assignment__completed_at__lt=period.end_at,
+    )
+    effective_discount = Coalesce(
+        F("final_amount_syp"),
+        F("amount_syp"),
+        output_field=SYP_FIELD,
+    )
+    marketing_metrics = delivered_discounts.aggregate(
+        total_discount_syp=Coalesce(
+            Sum(effective_discount),
+            Value(ZERO_SYP),
+            output_field=SYP_FIELD,
+        ),
+        promotion_discount_syp=Coalesce(
+            Sum(
+                effective_discount,
+                filter=Q(source=OrderDiscount.Source.PROMOTION),
+            ),
+            Value(ZERO_SYP),
+            output_field=SYP_FIELD,
+        ),
+        coupon_discount_syp=Coalesce(
+            Sum(
+                effective_discount,
+                filter=Q(source=OrderDiscount.Source.COUPON),
+            ),
+            Value(ZERO_SYP),
+            output_field=SYP_FIELD,
+        ),
+        promotion_uses=Count(
+            "id",
+            filter=Q(source=OrderDiscount.Source.PROMOTION),
+        ),
+        coupon_uses=Count(
+            "id",
+            filter=Q(source=OrderDiscount.Source.COUPON),
+        ),
+    )
     period_returns = OrderReturn.objects.filter(
         organization_id=organization_id,
         processed_at__gte=period.start_at,
@@ -202,7 +245,7 @@ def build_dashboard_report(
                     output_field=SYP_FIELD,
                 )
             )["value"]
-        ).quantize(Decimal("0.01"))
+        ).quantize(Decimal("0.01")) - Decimal(marketing_metrics["total_discount_syp"])
         returned_cost = ExpressionWrapper(
             F("quantity")
             * F("variant__purchase_cost_usd")
@@ -346,6 +389,7 @@ def build_dashboard_report(
             **return_metrics,
             **return_line_metrics,
         },
+        "marketing": marketing_metrics,
         "daily_series": daily_series,
         "top_products": [
             {

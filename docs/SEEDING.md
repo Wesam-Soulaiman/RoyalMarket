@@ -141,6 +141,16 @@ docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen 
 
 ويمكن تحديد متجر آخر باستخدام `--organization-slug=other-store`. الأمر غير مدمر ويترك أي علامة موجودة تحمل `slug` نفسه دون تعديل.
 
+## العروض والكوبونات التجريبية
+
+لإنشاء عرض تلقائي بنسبة 5% وكوبون `ROYAL10` بنسبة 10%:
+
+```powershell
+docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_promotions --organization-slug=royal-market
+```
+
+ينشئ الأمر السجلات المفقودة فقط، ولا يعدّل عرضًا أو كوبونًا موجودًا حتى لا يستبدل تغييرات الموظفين. يتطلب وجود موظف فعال في المتجر لتسجيل عملية الإنشاء في سجل النشاط، ويمكن تشغيله أكثر من مرة بأمان. كما يستدعيه `seed_e2e` تلقائيًا لتجهيز بيانات تجربة واجهة العروض والدفع.
+
 ## أوامر التأسيس الحالية
 
 ```powershell
@@ -170,6 +180,9 @@ docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen 
 
 # منطقة التوصيل وسعر الصرف والعميل والطلب المحجوز التجريبي
 docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_orders --organization-slug=royal-market
+
+# عرض تلقائي وكوبون تجريبيان
+docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_promotions --organization-slug=royal-market
 
 # سائق التوصيل والإسناد التجريبي
 docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_delivery --organization-slug=royal-market

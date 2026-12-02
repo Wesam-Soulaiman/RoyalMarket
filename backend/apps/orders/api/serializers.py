@@ -17,6 +17,7 @@ from apps.orders.models import (
     Refund,
     SalesExchangeRate,
 )
+from apps.promotions.models import OrderDiscount, OrderLineDiscount
 
 
 class DeliveryZoneSerializer(serializers.ModelSerializer[DeliveryZone]):
@@ -383,6 +384,32 @@ class OrderStatusEventSerializer(serializers.ModelSerializer[OrderStatusEvent]):
         )
 
 
+class OrderLineDiscountSerializer(serializers.ModelSerializer[OrderLineDiscount]):
+    order_line_id = serializers.UUIDField(read_only=True)
+
+    class Meta:
+        model = OrderLineDiscount
+        fields = ("id", "order_line_id", "amount_syp", "final_amount_syp")
+
+
+class OrderDiscountSerializer(serializers.ModelSerializer[OrderDiscount]):
+    line_allocations = OrderLineDiscountSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = OrderDiscount
+        fields = (
+            "id",
+            "source",
+            "source_name_ar",
+            "source_name_en",
+            "code",
+            "discount_type",
+            "amount_syp",
+            "final_amount_syp",
+            "line_allocations",
+        )
+
+
 class OrderSerializer(serializers.ModelSerializer[Order]):
     branch_id = serializers.UUIDField(read_only=True)
     warehouse_id = serializers.UUIDField(read_only=True)
@@ -392,6 +419,7 @@ class OrderSerializer(serializers.ModelSerializer[Order]):
     status_events = OrderStatusEventSerializer(many=True, read_only=True)
     invoice = InvoiceSerializer(read_only=True, allow_null=True)
     returns = OrderReturnSerializer(many=True, read_only=True)
+    discounts = OrderDiscountSerializer(many=True, read_only=True)
     prepared_subtotal_syp = serializers.SerializerMethodField()
     prepared_discount_syp = serializers.SerializerMethodField()
     prepared_delivery_fee_syp = serializers.SerializerMethodField()
@@ -511,6 +539,7 @@ class OrderSerializer(serializers.ModelSerializer[Order]):
             "status_events",
             "invoice",
             "returns",
+            "discounts",
             "created_at",
             "updated_at",
         )

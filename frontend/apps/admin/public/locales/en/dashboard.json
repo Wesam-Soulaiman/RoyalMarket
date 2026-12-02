@@ -75,6 +75,14 @@
     "saleable": "Saleable quantity",
     "damaged": "Damaged quantity"
   },
+  "marketing": {
+    "title": "Promotions & coupons",
+    "subtitle": "Discounts on delivered orders in the period",
+    "totalDiscount": "Total discounts",
+    "promotionDiscount": "Promotion discounts",
+    "couponDiscount": "Coupon discounts",
+    "uses": "Total uses"
+  },
   "profit": {
     "title": "Estimated profit",
     "subtitle": "For delivered orders in the period",

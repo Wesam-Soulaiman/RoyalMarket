@@ -20,6 +20,10 @@ urlpatterns = [
     ),
     path(
         "api/v1/storefront/<slug:organization_slug>/",
+        include("apps.promotions.api.storefront_urls"),
+    ),
+    path(
+        "api/v1/storefront/<slug:organization_slug>/",
         include("apps.orders.api.storefront_urls"),
     ),
     path(
@@ -53,6 +57,10 @@ urlpatterns = [
     path(
         "api/v1/organizations/<uuid:organization_id>/procurement/",
         include("apps.procurement.api.urls"),
+    ),
+    path(
+        "api/v1/organizations/<uuid:organization_id>/marketing/",
+        include("apps.promotions.api.urls"),
     ),
     path(
         "api/v1/organizations/<uuid:organization_id>/reports/",

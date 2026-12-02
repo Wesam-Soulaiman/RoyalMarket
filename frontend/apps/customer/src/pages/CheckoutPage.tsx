@@ -1,9 +1,10 @@
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
+import ConfirmationNumberOutlinedIcon from '@mui/icons-material/ConfirmationNumberOutlined';
 import EditLocationAltRoundedIcon from '@mui/icons-material/EditLocationAltRounded';
 import LockRoundedIcon from '@mui/icons-material/LockRounded';
 import PaymentsOutlinedIcon from '@mui/icons-material/PaymentsOutlined';
 import ShoppingBagOutlinedIcon from '@mui/icons-material/ShoppingBagOutlined';
-import { Alert, Button, CircularProgress, TextField } from '@mui/material';
+import { Alert, Button, Chip, CircularProgress, TextField } from '@mui/material';
 import {
   normalizeApiError,
   storefrontApi,
@@ -11,7 +12,7 @@ import {
   type StorefrontDeliveryZone,
   type StorefrontOrder,
 } from '@royalmarket/api-client';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Skeleton from 'react-loading-skeleton';
@@ -83,16 +84,47 @@ function CheckoutFlow({
   const [step, setStep] = useState<CheckoutStep>(initialAddress ? 'review' : 'address');
   const [address, setAddress] = useState(initialAddress);
   const [notes, setNotes] = useState('');
+  const [couponDraft, setCouponDraft] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState('');
   const [checkoutKey] = useState(() => crypto.randomUUID());
   const [completedOrder, setCompletedOrder] = useState<StorefrontOrder | null>(null);
   const zone = zones.find((candidate) => candidate.id === address?.delivery_zone_id);
-  const { subtotal, deliveryFee, total, minimumRemaining } = calculateCheckoutTotals(cart, zone);
+  const localTotals = calculateCheckoutTotals(cart, zone);
+  const quoteQuery = useQuery({
+    queryKey: [
+      'checkout-quote',
+      storefrontSlug,
+      address?.id,
+      appliedCoupon,
+      cart.map((item) => `${item.variantId}:${item.quantity}`).join('|'),
+    ],
+    queryFn: () =>
+      storefrontApi.quoteCheckout(storefrontSlug, {
+        coupon_code: appliedCoupon,
+        lines: cart.map((item) => ({
+          variant_id: item.variantId,
+          quantity: item.quantity.toFixed(3),
+        })),
+      }),
+    enabled: Boolean(address && zone),
+    retry: false,
+  });
+  const subtotal = quoteQuery.data ? Number(quoteQuery.data.subtotal_syp) : localTotals.subtotal;
+  const deliveryFee = quoteQuery.data
+    ? Number(quoteQuery.data.delivery_fee_syp)
+    : localTotals.deliveryFee;
+  const total = quoteQuery.data ? Number(quoteQuery.data.total_syp) : localTotals.total;
+  const minimumRemaining = quoteQuery.data
+    ? Number(quoteQuery.data.minimum_remaining_syp)
+    : localTotals.minimumRemaining;
+  const discount = quoteQuery.data ? Number(quoteQuery.data.discount_syp) : 0;
 
   const orderMutation = useMutation({
     mutationFn: () =>
       storefrontApi.createCustomerOrder(storefrontSlug, {
         idempotency_key: checkoutKey,
         notes: notes.trim(),
+        coupon_code: appliedCoupon,
         lines: cart.map((item) => ({
           variant_id: item.variantId,
           quantity: item.quantity.toFixed(3),
@@ -106,6 +138,7 @@ function CheckoutFlow({
   });
 
   const apiError = orderMutation.error ? normalizeApiError(orderMutation.error) : null;
+  const quoteError = quoteQuery.error ? normalizeApiError(quoteQuery.error) : null;
   const checkoutError = apiError
     ? apiError.fields.subtotal_syp?.length
       ? t('checkout.minimumNotMetServer')
@@ -114,6 +147,9 @@ function CheckoutFlow({
         : apiError.fields.customer?.length
           ? t('checkout.addressRequired')
           : t('checkout.createFailed')
+    : null;
+  const couponError = quoteError
+    ? quoteError.fields.coupon_code?.[0] || t('checkout.couponInvalid')
     : null;
 
   return (
@@ -209,10 +245,64 @@ function CheckoutFlow({
 
           <aside className="checkout-card checkout-total-card">
             <h2>{t('checkout.summary')}</h2>
+            <div className="checkout-coupon">
+              <TextField
+                fullWidth
+                size="small"
+                label={t('checkout.coupon')}
+                placeholder={t('checkout.couponPlaceholder')}
+                value={couponDraft}
+                error={Boolean(couponError)}
+                helperText={couponError}
+                onChange={(event) => setCouponDraft(event.target.value.toUpperCase())}
+                slotProps={{
+                  input: {
+                    startAdornment: <ConfirmationNumberOutlinedIcon fontSize="small" />,
+                  },
+                }}
+              />
+              {appliedCoupon ? (
+                <Button
+                  color="inherit"
+                  onClick={() => {
+                    setCouponDraft('');
+                    setAppliedCoupon('');
+                  }}
+                >
+                  {t('checkout.couponRemove')}
+                </Button>
+              ) : (
+                <Button
+                  variant="outlined"
+                  disabled={!couponDraft.trim() || quoteQuery.isFetching}
+                  onClick={() => setAppliedCoupon(couponDraft.trim().toUpperCase())}
+                >
+                  {t('checkout.couponApply')}
+                </Button>
+              )}
+            </div>
+            {quoteQuery.data?.applications.length ? (
+              <div className="checkout-applied-discounts">
+                {quoteQuery.data.applications.map((application) => (
+                  <Chip
+                    key={`${application.source_type}-${application.source_id ?? 'manual'}`}
+                    color="success"
+                    variant="outlined"
+                    label={`${language === 'en' ? application.name_en : application.name_ar} · -${formatPrice(application.amount_syp, 'SYP', language)}`}
+                  />
+                ))}
+              </div>
+            ) : null}
             <div>
               <span>{t('checkout.subtotal')}</span>
               <strong>{formatPrice(String(subtotal), 'SYP', language)}</strong>
             </div>
+            {discount > 0 ? (
+              <div className="checkout-total-card__discount">
+                <span>{t('checkout.discount')}</span>
+                <strong>-{formatPrice(String(discount), 'SYP', language)}</strong>
+              </div>
+            ) : null}
             <div>
               <span>{t('checkout.deliveryFee')}</span>
               <strong>
@@ -244,7 +334,12 @@ function CheckoutFlow({
               variant="contained"
               size="large"
               fullWidth
-              disabled={minimumRemaining > 0 || orderMutation.isPending}
+              disabled={
+                minimumRemaining > 0 ||
+                orderMutation.isPending ||
+                quoteQuery.isFetching ||
+                quoteQuery.isError
+              }
               onClick={() => orderMutation.mutate()}
             >
               {orderMutation.isPending ? (

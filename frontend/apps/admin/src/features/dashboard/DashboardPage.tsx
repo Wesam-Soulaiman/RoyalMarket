@@ -4,6 +4,7 @@ import CalendarMonthOutlinedIcon from '@mui/icons-material/CalendarMonthOutlined
 import CategoryOutlinedIcon from '@mui/icons-material/CategoryOutlined';
 import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
 import LocalMallOutlinedIcon from '@mui/icons-material/LocalMallOutlined';
+import LocalOfferOutlinedIcon from '@mui/icons-material/LocalOfferOutlined';
 import PaidOutlinedIcon from '@mui/icons-material/PaidOutlined';
 import QueryStatsRoundedIcon from '@mui/icons-material/QueryStatsRounded';
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
@@ -79,6 +80,12 @@ const quickLinks: QuickLink[] = [
     path: '/access/roles',
     icon: ShieldOutlinedIcon,
     permission: 'roles.view',
+  },
+  {
+    labelKey: 'promotions',
+    path: '/marketing/promotions',
+    icon: LocalOfferOutlinedIcon,
+    permission: 'promotions.manage',
   },
 ];
 
@@ -435,6 +442,34 @@ export default function DashboardPage() {
                   ],
                 ]}
                 warning={data.returns.damaged_quantity !== '0.000'}
+              />
+            </Grid>
+            <Grid size={{ xs: 12, md: 6, xl: 3 }}>
+              <OverviewCard
+                title={t('marketing.title')}
+                subtitle={t('marketing.subtitle')}
+                icon={<LocalOfferOutlinedIcon />}
+                rows={[
+                  [
+                    t('marketing.totalDiscount'),
+                    formatSyp(data.marketing.total_discount_syp, locale, t('currency.syp')),
+                  ],
+                  [
+                    t('marketing.promotionDiscount'),
+                    formatSyp(data.marketing.promotion_discount_syp, locale, t('currency.syp')),
+                  ],
+                  [
+                    t('marketing.couponDiscount'),
+                    formatSyp(data.marketing.coupon_discount_syp, locale, t('currency.syp')),
+                  ],
+                  [
+                    t('marketing.uses'),
+                    formatNumber(
+                      data.marketing.promotion_uses + data.marketing.coupon_uses,
+                      locale,
+                    ),
+                  ],
+                ]}
               />
             </Grid>
             {data.sales.profit_visible ? (

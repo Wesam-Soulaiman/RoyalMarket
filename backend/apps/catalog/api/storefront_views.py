@@ -28,6 +28,10 @@ from apps.catalog.models import (
 from apps.common.pagination import StandardPageNumberPagination
 from apps.orders.models import SalesExchangeRate
 from apps.organizations.models import Organization, Warehouse
+from apps.promotions.services import (
+    build_storefront_promotion_map,
+    storefront_promoted_product_ids,
+)
 
 
 class StorefrontPagination(StandardPageNumberPagination):
@@ -69,8 +73,22 @@ class StorefrontContextView(APIView):
         )
         self.exchange_rate = active_rate.usd_to_syp if active_rate is not None else None
 
-    def serializer_context(self) -> dict[str, Any]:
-        return {"exchange_rate": self.exchange_rate}
+    def serializer_context(
+        self,
+        products: list[Product] | None = None,
+    ) -> dict[str, Any]:
+        promotion_map: dict[Any, Any] = {}
+        if products is not None:
+            variants = [
+                variant
+                for product in products
+                for variant in getattr(product, "storefront_variants", ())
+            ]
+            promotion_map = build_storefront_promotion_map(self.organization, variants)
+        return {
+            "exchange_rate": self.exchange_rate,
+            "promotion_map": promotion_map,
+        }
 
     def active_categories(self) -> list[Category]:
         categories = list(
@@ -118,6 +136,7 @@ class StorefrontContextView(APIView):
                 inventory_balances__warehouse=self.warehouse,
                 inventory_balances__on_hand__gt=F("inventory_balances__reserved"),
             )
+            .select_related("product", "product__category")
             .annotate(
                 available_quantity=F("inventory_balances__on_hand")
                 - F("inventory_balances__reserved")
@@ -277,14 +296,22 @@ class StorefrontProductListView(StorefrontContextView):
         if brand_slug:
             products = products.filter(brand__slug=brand_slug, brand__is_active=True)
         if request.query_params.get("offers", "").lower() == "true":
-            products = products.filter(variants__offer_price__isnull=False).distinct()
+            promoted_product_ids = storefront_promoted_product_ids(self.organization)
+            products = products.filter(
+                Q(variants__offer_price__isnull=False) | Q(id__in=promoted_product_ids)
+            ).distinct()
 
         paginator = StorefrontPagination()
-        page = paginator.paginate_queryset(self.optimized_products(products), request, view=self)
+        paginated_products = paginator.paginate_queryset(
+            self.optimized_products(products),
+            request,
+            view=self,
+        )
+        page = list(paginated_products or ())
         serializer = StorefrontProductSerializer(
             page,
             many=True,
-            context=self.serializer_context(),
+            context=self.serializer_context(page),
         )
         return paginator.get_paginated_response(serializer.data)
 
@@ -307,6 +334,6 @@ class StorefrontProductDetailView(StorefrontContextView):
         return Response(
             StorefrontProductSerializer(
                 product,
-                context=self.serializer_context(),
+                context=self.serializer_context([product]),
             ).data
         )

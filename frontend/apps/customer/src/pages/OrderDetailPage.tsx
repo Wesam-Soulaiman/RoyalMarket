@@ -292,6 +292,15 @@ function OrderDetail({
                 <dt>{t('orders.discount')}</dt>
                 <dd>{formatPrice(discount, 'SYP', language)}</dd>
               </div>
+              {order.discounts.map((item) => (
+                <div key={item.id}>
+                  <dt>
+                    {language === 'en' ? item.source_name_en : item.source_name_ar}
+                    {item.code ? ` (${item.code})` : ''}
+                  </dt>
+                  <dd>-{formatPrice(item.final_amount_syp ?? item.amount_syp, 'SYP', language)}</dd>
+                </div>
+              ))}
               <div>
                 <dt>{t('checkout.deliveryFee')}</dt>
                 <dd>{formatPrice(deliveryFee, 'SYP', language)}</dd>

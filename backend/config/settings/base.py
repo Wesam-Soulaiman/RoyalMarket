@@ -53,6 +53,7 @@ LOCAL_APPS = [
     "apps.orders.apps.OrdersConfig",
     "apps.organizations.apps.OrganizationsConfig",
     "apps.procurement.apps.ProcurementConfig",
+    "apps.promotions.apps.PromotionsConfig",
     "apps.reports.apps.ReportsConfig",
 ]
 
@@ -105,6 +106,7 @@ DATABASES = {
 
 REDIS_URL = env("REDIS_URL", default="redis://redis:6379/0")
 REPORT_DASHBOARD_CACHE_TIMEOUT = env.int("REPORT_DASHBOARD_CACHE_TIMEOUT", default=60)
+PROMOTIONS_CACHE_TIMEOUT = env.int("PROMOTIONS_CACHE_TIMEOUT", default=60)
 
 CACHES = {
     "default": {
@@ -240,9 +242,14 @@ SPECTACULAR_SETTINGS = {
         "ProductImageStatusEnum": "apps.catalog.models.ProductImage.Status",
         "ProductCurrencyEnum": "apps.catalog.models.ProductVariant.Currency",
         "StockCountStatusEnum": "apps.inventory.models.StockCountSession.Status",
+        "StockCountScopeEnum": "apps.inventory.models.StockCountSession.Scope",
         "PurchaseInvoiceStatusEnum": "apps.procurement.models.PurchaseInvoice.Status",
         "OrderStatusEnum": "apps.orders.models.Order.Status",
         "SalesInvoiceStatusEnum": "apps.orders.models.Invoice.Status",
+        "PromotionDiscountTypeEnum": "apps.promotions.models.DiscountType",
+        "CouponDiscountTypeEnum": "apps.promotions.models.CouponDiscountType",
+        "DiscountScopeEnum": "apps.promotions.models.DiscountScope",
+        "OrderDiscountSourceEnum": "apps.promotions.models.OrderDiscount.Source",
     },
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,

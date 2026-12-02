@@ -2074,6 +2074,31 @@ input:focus-visible {
   padding-block: 15px;
   border-block: 1px solid var(--line);
 }
+
+.checkout-coupon {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  align-items: start !important;
+  padding-block: 0.25rem 0.5rem !important;
+  border: 0 !important;
+}
+
+.checkout-coupon .MuiInputBase-root {
+  gap: 0.55rem;
+}
+
+.checkout-applied-discounts {
+  display: flex !important;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding-block: 0 0.5rem !important;
+  border: 0 !important;
+}
+
+.checkout-total-card__discount {
+  color: var(--color-success, #18866b);
+}
 .checkout-total-card__grand strong {
   color: var(--teal-dark);
   font-size: 1.22rem;

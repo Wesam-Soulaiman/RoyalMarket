@@ -99,6 +99,13 @@ const report = {
     delivery_refunds_syp: '0.00',
     total_refunds_syp: '0.00',
   },
+  marketing: {
+    total_discount_syp: '3000.00',
+    promotion_discount_syp: '2000.00',
+    coupon_discount_syp: '1000.00',
+    promotion_uses: 1,
+    coupon_uses: 1,
+  },
   daily_series: [
     {
       date: '2026-12-01',

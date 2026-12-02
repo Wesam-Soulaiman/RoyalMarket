@@ -97,6 +97,8 @@ def _order_queryset(organization_id: UUID) -> QuerySet[Order]:
             "returns__lines",
             "returns__refund",
             "returns__refund__processed_by",
+            "discounts",
+            "discounts__line_allocations",
         )
     )
 

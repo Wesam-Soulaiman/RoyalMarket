@@ -1,0 +1,82 @@
+{
+  "title": "العروض والكوبونات",
+  "subtitle": "أنشئ خصومات تلقائية وكوبونات محددة المدة والنطاق.",
+  "tabs": { "promotions": "العروض التلقائية", "coupons": "الكوبونات" },
+  "summary": {
+    "activePromotions": "العروض الفعالة",
+    "activeCoupons": "الكوبونات الفعالة",
+    "totalUses": "مرات الاستخدام",
+    "totalDiscount": "إجمالي الخصومات"
+  },
+  "searchPlaceholder": "ابحث بالاسم أو رمز الكوبون...",
+  "showInactive": "إظهار غير الفعال",
+  "emptyTitle": "لا توجد قواعد تسويقية بعد",
+  "emptyDescription": "أنشئ أول عرض أو كوبون ليُحسب الخصم آليًا في الدفع.",
+  "table": {
+    "name": "الاسم",
+    "rule": "القاعدة",
+    "period": "الفترة",
+    "uses": "الاستخدام",
+    "status": "الحالة",
+    "actions": "الإجراءات"
+  },
+  "type": {
+    "percentage": "نسبة مئوية",
+    "fixed_amount": "قيمة ثابتة",
+    "buy_x_get_y": "اشترِ X واحصل على Y"
+  },
+  "scope": {
+    "order": "الطلب كاملًا",
+    "category": "أقسام محددة",
+    "product": "منتجات محددة",
+    "variant": "أحجام/أنواع محددة"
+  },
+  "rule": {
+    "percentage": "خصم {{value}}%",
+    "fixed": "خصم {{value}} ل.س",
+    "buyGet": "اشترِ {{buy}} واحصل على {{get}}"
+  },
+  "status": { "current": "جارٍ الآن", "scheduled": "مجدول/منتهٍ", "inactive": "متوقف" },
+  "actions": {
+    "addPromotion": "إضافة عرض",
+    "addCoupon": "إضافة كوبون",
+    "edit": "تعديل",
+    "activate": "تفعيل",
+    "deactivate": "إيقاف",
+    "save": "حفظ",
+    "cancel": "إلغاء"
+  },
+  "form": {
+    "create": { "promotion": "إنشاء عرض تلقائي", "coupon": "إنشاء كوبون" },
+    "edit": { "promotion": "تعديل العرض", "coupon": "تعديل الكوبون" },
+    "code": "رمز الكوبون",
+    "nameAr": "الاسم بالعربية",
+    "nameEn": "الاسم بالإنجليزية",
+    "descriptionAr": "الوصف بالعربية",
+    "descriptionEn": "الوصف بالإنجليزية",
+    "discountType": "نوع الخصم",
+    "scope": "نطاق التطبيق",
+    "percentage": "النسبة %",
+    "amount": "قيمة الخصم بالليرة",
+    "buyQuantity": "كمية الشراء",
+    "getQuantity": "الكمية المجانية",
+    "targets": "العناصر المستهدفة",
+    "selectedTargets": "تم اختيار {{count}}",
+    "startsAt": "بداية العرض",
+    "endsAt": "نهاية العرض",
+    "minimum": "الحد الأدنى للطلب (اختياري)",
+    "maximum": "سقف الخصم (اختياري)",
+    "priority": "الأولوية (الأقل أولًا عند التساوي)",
+    "totalLimit": "إجمالي مرات الاستخدام (اختياري)",
+    "customerLimit": "الحد لكل زبون",
+    "active": "فعال",
+    "combineCoupon": "يمكن جمعه مع كوبون يسمح بذلك",
+    "combinePromotion": "يمكن جمعه مع عرض يسمح بذلك"
+  },
+  "messages": {
+    "saved": "تم حفظ القاعدة بنجاح.",
+    "statusSaved": "تم تحديث الحالة.",
+    "saveError": "تعذر حفظ القاعدة.",
+    "loadError": "تعذر تحميل العروض والكوبونات."
+  }
+}

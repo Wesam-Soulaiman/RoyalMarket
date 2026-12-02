@@ -98,6 +98,21 @@ export interface StorefrontOrderStatusEvent {
   created_at: string;
 }
 
+export type DiscountType = 'percentage' | 'fixed_amount' | 'buy_x_get_y';
+export type DiscountScope = 'order' | 'category' | 'product' | 'variant';
+export type OrderDiscountSource = 'promotion' | 'coupon' | 'manual';
+
+export interface OrderDiscount {
+  id: string;
+  source: OrderDiscountSource;
+  source_name_ar: string;
+  source_name_en: string;
+  code: string;
+  discount_type: DiscountType;
+  amount_syp: string;
+  final_amount_syp: string | null;
+}
+
 export interface StorefrontInvoiceSummary {
   id: string;
   invoice_number: string;
@@ -133,6 +148,7 @@ export interface StorefrontOrder {
   lines: StorefrontOrderLine[];
   status_events: StorefrontOrderStatusEvent[];
   invoice: StorefrontInvoiceSummary | null;
+  discounts: OrderDiscount[];
   created_at: string;
   updated_at: string;
 }
@@ -140,6 +156,44 @@ export interface StorefrontOrder {
 export interface StorefrontCheckoutPayload {
   idempotency_key: string;
   notes?: string;
+  coupon_code?: string;
+  lines: Array<{ variant_id: string; quantity: string }>;
+}
+
+export interface StorefrontCheckoutQuoteLine {
+  variant_id: string;
+  quantity: string;
+  unit_price_syp: string;
+  gross_syp: string;
+  discount_syp: string;
+  net_syp: string;
+}
+
+export interface StorefrontCheckoutQuoteApplication {
+  source_type: OrderDiscountSource;
+  source_id: string | null;
+  name_ar: string;
+  name_en: string;
+  code: string;
+  discount_type: DiscountType;
+  amount_syp: string;
+}
+
+export interface StorefrontCheckoutQuote {
+  subtotal_syp: string;
+  discount_syp: string;
+  net_products_syp: string;
+  delivery_fee_syp: string;
+  total_syp: string;
+  minimum_order_syp: string | null;
+  minimum_remaining_syp: string;
+  coupon_code: string;
+  lines: StorefrontCheckoutQuoteLine[];
+  applications: StorefrontCheckoutQuoteApplication[];
+}
+
+export interface StorefrontCheckoutQuotePayload {
+  coupon_code?: string;
   lines: Array<{ variant_id: string; quantity: string }>;
 }
 
@@ -1097,6 +1151,7 @@ export interface CustomerOrder {
   status_events: OrderStatusEvent[];
   invoice: OrderInvoice | null;
   returns: OrderReturnRecord[];
+  discounts: OrderDiscount[];
   created_at: string;
   updated_at: string;
 }
@@ -1167,6 +1222,14 @@ export interface DashboardReturnMetrics {
   total_refunds_syp: string;
 }
 
+export interface DashboardMarketingMetrics {
+  total_discount_syp: string;
+  promotion_discount_syp: string;
+  coupon_discount_syp: string;
+  promotion_uses: number;
+  coupon_uses: number;
+}
+
 export interface DashboardDailyMetric {
   date: string;
   sales_syp: string;
@@ -1189,6 +1252,7 @@ export interface DashboardReport {
   inventory: DashboardInventoryMetrics;
   procurement: DashboardProcurementMetrics;
   returns: DashboardReturnMetrics;
+  marketing: DashboardMarketingMetrics;
   daily_series: DashboardDailyMetric[];
   top_products: DashboardRankedMetric[];
   top_categories: DashboardRankedMetric[];
@@ -1222,6 +1286,111 @@ export interface OrderCreatePayload {
 
 export interface OrderLineReviewPayload {
   lines: Array<{ line_id: string; fulfilled_quantity: string; reason?: string }>;
+}
+
+export interface Promotion {
+  id: string;
+  name_ar: string;
+  name_en: string;
+  description_ar: string;
+  description_en: string;
+  discount_type: DiscountType;
+  scope: DiscountScope;
+  value: string;
+  buy_quantity: number | null;
+  get_quantity: number | null;
+  minimum_order_syp: string | null;
+  maximum_discount_syp: string | null;
+  starts_at: string;
+  ends_at: string;
+  priority: number;
+  is_combinable_with_coupon: boolean;
+  is_active: boolean;
+  is_current: boolean;
+  target_ids: string[];
+  usage_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PromotionWritePayload {
+  name_ar: string;
+  name_en: string;
+  description_ar?: string;
+  description_en?: string;
+  discount_type: DiscountType;
+  scope: DiscountScope;
+  value: string;
+  buy_quantity?: number | null;
+  get_quantity?: number | null;
+  minimum_order_syp?: string | null;
+  maximum_discount_syp?: string | null;
+  starts_at: string;
+  ends_at: string;
+  priority?: number;
+  is_combinable_with_coupon?: boolean;
+  is_active?: boolean;
+  target_ids?: string[];
+}
+
+export interface Coupon {
+  id: string;
+  code: string;
+  name_ar: string;
+  name_en: string;
+  description_ar: string;
+  description_en: string;
+  discount_type: Exclude<DiscountType, 'buy_x_get_y'>;
+  scope: DiscountScope;
+  value: string;
+  minimum_order_syp: string | null;
+  maximum_discount_syp: string | null;
+  usage_limit_total: number | null;
+  usage_limit_per_customer: number;
+  starts_at: string;
+  ends_at: string;
+  is_combinable_with_promotions: boolean;
+  is_active: boolean;
+  is_current: boolean;
+  target_ids: string[];
+  redemption_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CouponWritePayload {
+  code: string;
+  name_ar: string;
+  name_en: string;
+  description_ar?: string;
+  description_en?: string;
+  discount_type: Exclude<DiscountType, 'buy_x_get_y'>;
+  scope: DiscountScope;
+  value: string;
+  minimum_order_syp?: string | null;
+  maximum_discount_syp?: string | null;
+  usage_limit_total?: number | null;
+  usage_limit_per_customer?: number;
+  starts_at: string;
+  ends_at: string;
+  is_combinable_with_promotions?: boolean;
+  is_active?: boolean;
+  target_ids?: string[];
+}
+
+export interface MarketingListParams {
+  page?: number;
+  page_size?: number;
+  search?: string;
+  is_active?: boolean;
+}
+
+export interface MarketingSummary {
+  active_promotions: number;
+  active_coupons: number;
+  promotion_uses: number;
+  coupon_uses: number;
+  total_discount_syp: string;
 }
 
 export interface OrderReturnCreatePayload {
@@ -1478,6 +1647,18 @@ export interface StorefrontProductVariant {
   sort_order: number;
   is_default: boolean;
   option_selections: StorefrontVariantOptionSelection[];
+  promotion: StorefrontPromotion | null;
+}
+
+export interface StorefrontPromotion {
+  id: string;
+  name_ar: string;
+  name_en: string;
+  discount_type: Extract<DiscountType, 'percentage' | 'buy_x_get_y'>;
+  value: string;
+  buy_quantity: number | null;
+  get_quantity: number | null;
+  ends_at: string;
 }
 
 export interface StorefrontProductOptionValue {
@@ -2547,6 +2728,74 @@ export const reportsApi = {
   },
 };
 
+export const marketingApi = {
+  getPromotions: async (
+    organizationId: string,
+    params: MarketingListParams = {},
+  ): Promise<PaginatedResponse<Promotion>> => {
+    const response = await apiClient.get<PaginatedResponse<Promotion>>(
+      organizationPath(organizationId, 'marketing/promotions/'),
+      { params },
+    );
+    return response.data;
+  },
+  createPromotion: async (
+    organizationId: string,
+    payload: PromotionWritePayload,
+  ): Promise<Promotion> => {
+    const response = await apiClient.post<Promotion>(
+      organizationPath(organizationId, 'marketing/promotions/'),
+      payload,
+    );
+    return response.data;
+  },
+  updatePromotion: async (
+    organizationId: string,
+    promotionId: string,
+    payload: Partial<PromotionWritePayload>,
+  ): Promise<Promotion> => {
+    const response = await apiClient.patch<Promotion>(
+      organizationPath(organizationId, `marketing/promotions/${promotionId}/`),
+      payload,
+    );
+    return response.data;
+  },
+  getCoupons: async (
+    organizationId: string,
+    params: MarketingListParams = {},
+  ): Promise<PaginatedResponse<Coupon>> => {
+    const response = await apiClient.get<PaginatedResponse<Coupon>>(
+      organizationPath(organizationId, 'marketing/coupons/'),
+      { params },
+    );
+    return response.data;
+  },
+  createCoupon: async (organizationId: string, payload: CouponWritePayload): Promise<Coupon> => {
+    const response = await apiClient.post<Coupon>(
+      organizationPath(organizationId, 'marketing/coupons/'),
+      payload,
+    );
+    return response.data;
+  },
+  updateCoupon: async (
+    organizationId: string,
+    couponId: string,
+    payload: Partial<CouponWritePayload>,
+  ): Promise<Coupon> => {
+    const response = await apiClient.patch<Coupon>(
+      organizationPath(organizationId, `marketing/coupons/${couponId}/`),
+      payload,
+    );
+    return response.data;
+  },
+  getSummary: async (organizationId: string): Promise<MarketingSummary> => {
+    const response = await apiClient.get<MarketingSummary>(
+      organizationPath(organizationId, 'marketing/summary/'),
+    );
+    return response.data;
+  },
+};
+
 export const deliveryApi = {
   getSummary: async (organizationId: string): Promise<DeliverySummary> => {
     const response = await apiClient.get<DeliverySummary>(
@@ -2755,6 +3004,16 @@ export const storefrontApi = {
   ): Promise<StorefrontOrder> => {
     const response = await apiClient.post<StorefrontOrder>(
       storefrontPath(organizationSlug, 'orders/'),
+      payload,
+    );
+    return response.data;
+  },
+  quoteCheckout: async (
+    organizationSlug: string,
+    payload: StorefrontCheckoutQuotePayload,
+  ): Promise<StorefrontCheckoutQuote> => {
+    const response = await apiClient.post<StorefrontCheckoutQuote>(
+      storefrontPath(organizationSlug, 'checkout/quote/'),
       payload,
     );
     return response.data;

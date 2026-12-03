@@ -2,6 +2,10 @@
   "title": "Order management",
   "subtitle": "Track customer orders, stock reservations, and delivery zones",
   "newOrdersCount": "New orders: {{count}}",
+  "realtime": {
+    "newOrder": "New order {{number}}",
+    "newOrderDetails": "{{customer}} · {{total}} SYP"
+  },
   "tabs": { "orders": "Orders", "customers": "Customers", "settings": "Order settings" },
   "summary": {
     "new": "New orders",

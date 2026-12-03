@@ -2,6 +2,10 @@
   "title": "إدارة الطلبات",
   "subtitle": "متابعة طلبات الزبائن وحجوزات المخزون ومناطق التوصيل",
   "newOrdersCount": "طلبات جديدة: {{count}}",
+  "realtime": {
+    "newOrder": "طلب جديد {{number}}",
+    "newOrderDetails": "{{customer}} · {{total}} ل.س"
+  },
   "tabs": { "orders": "الطلبات", "customers": "العملاء", "settings": "إعدادات الطلبات" },
   "summary": {
     "new": "طلبات جديدة",

@@ -4,6 +4,7 @@ import CampaignOutlinedIcon from '@mui/icons-material/CampaignOutlined';
 import CategoryOutlinedIcon from '@mui/icons-material/CategoryOutlined';
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded';
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
+import CloudOffRoundedIcon from '@mui/icons-material/CloudOffRounded';
 import DashboardOutlinedIcon from '@mui/icons-material/DashboardOutlined';
 import DarkModeRoundedIcon from '@mui/icons-material/DarkModeRounded';
 import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined';
@@ -20,12 +21,15 @@ import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 import SellOutlinedIcon from '@mui/icons-material/SellOutlined';
 import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined';
 import StorefrontOutlinedIcon from '@mui/icons-material/StorefrontOutlined';
+import SyncRoundedIcon from '@mui/icons-material/SyncRounded';
 import TranslateRoundedIcon from '@mui/icons-material/TranslateRounded';
 import WarehouseOutlinedIcon from '@mui/icons-material/WarehouseOutlined';
+import WifiRoundedIcon from '@mui/icons-material/WifiRounded';
 import {
   Avatar,
   Box,
   ButtonBase,
+  Chip,
   Divider,
   Drawer,
   IconButton,
@@ -52,6 +56,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { posAppUrl } from '@/app/config';
 import { BrandMark } from '@/components/BrandMark';
 import { useCurrentUser, useLogout } from '@/features/auth/useAuth';
+import { useOrderRealtime } from '@/features/orders/useOrderRealtime';
 import { hasPermission, resolveMembership, useOrganizationStore } from '@/store/organizationStore';
 import { useUiStore } from '@/store/uiStore';
 
@@ -204,6 +209,11 @@ export default function AdminLayout() {
   const openMobileSidebar = useUiStore((state) => state.openMobileSidebar);
   const closeMobileSidebar = useUiStore((state) => state.closeMobileSidebar);
   const membership = user ? resolveMembership(user, selectedOrganizationId) : null;
+  const canViewOrders = hasPermission(membership, 'orders.view');
+  const orderRealtimeStatus = useOrderRealtime({
+    organizationId: membership?.organization.id ?? '',
+    enabled: canViewOrders,
+  });
   const language = i18n.resolvedLanguage === 'en' ? 'en' : 'ar';
   const compact = desktop && !sidebarExpanded;
   const currentDrawerWidth = compact ? miniDrawerWidth : drawerWidth;
@@ -549,6 +559,33 @@ export default function AdminLayout() {
                 {storeName}
               </Typography>
             </Box>
+            {orderRealtimeStatus !== 'disabled' ? (
+              <Tooltip title={t(`orderRealtime.${orderRealtimeStatus}Hint`)}>
+                <Chip
+                  data-testid="order-realtime-status"
+                  size="small"
+                  variant="outlined"
+                  color={
+                    orderRealtimeStatus === 'connected'
+                      ? 'success'
+                      : orderRealtimeStatus === 'connecting'
+                        ? 'info'
+                        : 'warning'
+                  }
+                  icon={
+                    orderRealtimeStatus === 'connected' ? (
+                      <WifiRoundedIcon />
+                    ) : orderRealtimeStatus === 'polling' ? (
+                      <CloudOffRoundedIcon />
+                    ) : (
+                      <SyncRoundedIcon />
+                    )
+                  }
+                  label={t(`orderRealtime.${orderRealtimeStatus}`)}
+                  sx={{ display: { xs: 'none', md: 'flex' }, fontWeight: 700 }}
+                />
+              </Tooltip>
+            ) : null}
             <Tooltip title={t(mode === 'dark' ? 'lightMode' : 'darkMode')}>
               <IconButton onClick={toggleMode} aria-label={t('toggleTheme')}>
                 {mode === 'dark' ? (

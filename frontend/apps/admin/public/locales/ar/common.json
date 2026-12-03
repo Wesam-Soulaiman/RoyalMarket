@@ -60,6 +60,16 @@
   "greeting": "مرحبًا، {{name}}",
   "dashboardSubtitle": "إليك ملخص التشغيل في {{store}}",
   "systemConnected": "النظام متصل",
+  "orderRealtime": {
+    "connecting": "جارٍ الاتصال",
+    "connectingHint": "جارٍ تفعيل التحديث الفوري للطلبات",
+    "connected": "تحديث مباشر",
+    "connectedHint": "الطلبات وحالاتها تتحدث فورًا",
+    "reconnecting": "إعادة الاتصال",
+    "reconnectingHint": "انقطع الاتصال المباشر مؤقتًا ويعمل التحديث الاحتياطي",
+    "polling": "تحديث احتياطي",
+    "pollingHint": "الاتصال المباشر غير متاح ويتم تحديث البيانات دوريًا"
+  },
   "salesToday": "مبيعات اليوم",
   "ordersToday": "طلبات اليوم",
   "cashCollected": "النقد المحصل",

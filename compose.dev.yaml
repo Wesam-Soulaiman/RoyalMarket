@@ -73,6 +73,7 @@ services:
     environment:
       VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api/v1}
       VITE_POS_URL: ${VITE_POS_URL:-http://localhost:5176}
+      VITE_WS_BASE_URL: ${VITE_WS_BASE_URL:-/ws}
       VITE_MAP_TILE_URL: ${VITE_MAP_TILE_URL:-https://tile.openstreetmap.org/{z}/{x}/{y}.png}
       VITE_MAP_TILE_ATTRIBUTION: ${VITE_MAP_TILE_ATTRIBUTION:-}
       VITE_CACHE_DIR: /workspace/node_modules/.vite/admin

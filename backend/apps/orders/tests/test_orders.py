@@ -255,6 +255,36 @@ def test_push_enqueue_failure_never_rolls_back_order(
 
 
 @pytest.mark.django_db
+def test_committed_order_status_event_is_scheduled_for_realtime_broadcast(
+    monkeypatch: pytest.MonkeyPatch,
+    django_capture_on_commit_callbacks: Any,
+) -> None:
+    store = _store()
+    variant = _variant(store)
+    balance = InventoryBalance.objects.get(warehouse=store.warehouse, variant=variant)
+    set_opening_balance(balance, quantity="3", reason="Opening stock")
+    customer = _customer(store, _zone(store))
+    set_active_exchange_rate(organization=store.organization, usd_to_syp="15000")
+    broadcast_ids: list[object] = []
+    monkeypatch.setattr(
+        "apps.orders.signals.broadcast_order_status_event",
+        broadcast_ids.append,
+    )
+
+    with django_capture_on_commit_callbacks(execute=True):
+        order = create_order(
+            organization=store.organization,
+            branch=store.branch,
+            warehouse=store.warehouse,
+            customer=customer,
+            lines=(OrderLineInput(variant_id=variant.id, quantity=Decimal("1")),),
+            idempotency_key=uuid4(),
+        )
+
+    assert broadcast_ids == [order.status_events.get().id]
+
+
+@pytest.mark.django_db
 def test_accept_preserves_reservation_and_reject_or_cancel_releases_once() -> None:
     store = _store()
     variant = _variant(store)

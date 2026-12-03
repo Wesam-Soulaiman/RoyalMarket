@@ -72,6 +72,14 @@ test('customer order reaches delivery and collection through the real UI', async
       runtimeFailures,
       note: 'طلب آلي للتحقق من دورة الطلب كاملة',
     });
+    const adminContext = await createArabicContext(browser, adminUrl);
+    contexts.push(adminContext);
+    const adminPage = await adminContext.newPage();
+    monitorRuntime(adminPage, runtimeFailures);
+    await login(adminPage, adminPhone);
+    await adminPage.goto('/orders');
+    await expect(adminPage.getByTestId('order-realtime-status')).toContainText('تحديث مباشر');
+
     await customerPage.getByRole('button', { name: 'تأكيد وإرسال الطلب' }).click();
 
     const success = customerPage.getByTestId('checkout-success');
@@ -81,13 +89,8 @@ test('customer order reaches delivery and collection through the real UI', async
     const trackingPath = await trackingLink.getAttribute('href');
     expect(orderNumber).toMatch(/^ORD-\d{8}$/);
     expect(trackingPath).toMatch(/^\/account\/orders\//);
+    await expect(adminPage.getByText(`طلب جديد ${orderNumber}`, { exact: false })).toBeVisible();
 
-    const adminContext = await createArabicContext(browser, adminUrl);
-    contexts.push(adminContext);
-    const adminPage = await adminContext.newPage();
-    monitorRuntime(adminPage, runtimeFailures);
-    await login(adminPage, adminPhone);
-    await adminPage.goto('/orders');
     await adminPage.getByPlaceholder('ابحث برقم الطلب أو اسم الزبون أو الهاتف').fill(orderNumber);
 
     const orderCard = adminPage.locator(

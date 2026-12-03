@@ -60,6 +60,16 @@
   "greeting": "Welcome, {{name}}",
   "dashboardSubtitle": "Here is the operational overview for {{store}}",
   "systemConnected": "System connected",
+  "orderRealtime": {
+    "connecting": "Connecting",
+    "connectingHint": "Starting live order updates",
+    "connected": "Live updates",
+    "connectedHint": "Orders and their statuses update instantly",
+    "reconnecting": "Reconnecting",
+    "reconnectingHint": "The live connection is temporarily unavailable; fallback refresh is active",
+    "polling": "Fallback refresh",
+    "pollingHint": "The live connection is unavailable and data is refreshing periodically"
+  },
   "salesToday": "Today's sales",
   "ordersToday": "Today's orders",
   "cashCollected": "Cash collected",

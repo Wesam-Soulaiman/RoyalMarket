@@ -15,6 +15,7 @@ import LocalMallOutlinedIcon from '@mui/icons-material/LocalMallOutlined';
 import LocalShippingOutlinedIcon from '@mui/icons-material/LocalShippingOutlined';
 import LocalOfferOutlinedIcon from '@mui/icons-material/LocalOfferOutlined';
 import MenuRoundedIcon from '@mui/icons-material/MenuRounded';
+import PointOfSaleOutlinedIcon from '@mui/icons-material/PointOfSaleOutlined';
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 import SellOutlinedIcon from '@mui/icons-material/SellOutlined';
 import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined';
@@ -40,13 +41,15 @@ import {
   Typography,
   useMediaQuery,
   useTheme,
+  type SxProps,
   type SvgIconProps,
 } from '@mui/material';
-import { alpha } from '@mui/material/styles';
+import { alpha, type Theme } from '@mui/material/styles';
 import { useMemo, useState, type ElementType, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 
+import { posAppUrl } from '@/app/config';
 import { BrandMark } from '@/components/BrandMark';
 import { useCurrentUser, useLogout } from '@/features/auth/useAuth';
 import { hasPermission, resolveMembership, useOrganizationStore } from '@/store/organizationStore';
@@ -62,6 +65,7 @@ interface NavItem {
   icon: ElementType<SvgIconProps>;
   permission?: string;
   anyPermissions?: string[];
+  external?: boolean;
   section: 'overview' | 'catalog' | 'procurement' | 'sales' | 'marketing' | 'access' | 'system';
 }
 
@@ -121,6 +125,14 @@ const navItems: NavItem[] = [
     path: '/orders',
     icon: LocalMallOutlinedIcon,
     permission: 'orders.view',
+    section: 'sales',
+  },
+  {
+    labelKey: 'cashier',
+    path: posAppUrl,
+    icon: PointOfSaleOutlinedIcon,
+    permission: 'pos.sell',
+    external: true,
     section: 'sales',
   },
   {
@@ -214,8 +226,10 @@ export default function AdminLayout() {
       ? membership.organization.name_ar
       : membership.organization.name_en
     : '';
-  const activeItem = visibleItems.find((item) =>
-    item.path === '/' ? location.pathname === '/' : location.pathname.startsWith(item.path),
+  const activeItem = visibleItems.find(
+    (item) =>
+      !item.external &&
+      (item.path === '/' ? location.pathname === '/' : location.pathname.startsWith(item.path)),
   );
 
   const handleLogout = async () => {
@@ -318,41 +332,8 @@ export default function AdminLayout() {
         {visibleItems.map((item, index) => {
           const Icon = item.icon;
           const showSection = item.section !== visibleItems[index - 1]?.section;
-          const navigationButton = (
-            <ListItemButton
-              component={NavLink}
-              to={item.path}
-              end={item.path === '/' || item.path === '/inventory'}
-              onClick={onNavigate}
-              aria-label={isCompact ? t(item.labelKey) : undefined}
-              sx={{
-                minHeight: 48,
-                mb: 0.5,
-                px: isCompact ? 0 : 1.5,
-                justifyContent: isCompact ? 'center' : 'flex-start',
-                borderRadius: 2.5,
-                color: 'text.secondary',
-                '&:hover': {
-                  bgcolor: (currentTheme) => alpha(currentTheme.palette.primary.main, 0.07),
-                  color: 'text.primary',
-                },
-                '&.active': {
-                  bgcolor: (currentTheme) => alpha(currentTheme.palette.primary.main, 0.13),
-                  color: 'primary.dark',
-                  '&::before': {
-                    content: '""',
-                    position: 'absolute',
-                    insetInlineStart: 0,
-                    top: 10,
-                    bottom: 10,
-                    width: 3,
-                    borderRadius: 999,
-                    bgcolor: 'primary.main',
-                  },
-                  '& .MuiListItemIcon-root': { color: 'primary.main' },
-                },
-              }}
-            >
+          const navigationContent = (
+            <>
               <ListItemIcon
                 sx={{ minWidth: isCompact ? 0 : 42, justifyContent: 'center', color: 'inherit' }}
               >
@@ -364,6 +345,57 @@ export default function AdminLayout() {
                   slotProps={{ primary: { sx: { fontWeight: 650 } } }}
                 />
               )}
+            </>
+          );
+          const navigationSx: SxProps<Theme> = {
+            minHeight: 48,
+            mb: 0.5,
+            px: isCompact ? 0 : 1.5,
+            justifyContent: isCompact ? 'center' : 'flex-start',
+            borderRadius: 2.5,
+            color: 'text.secondary',
+            '&:hover': {
+              bgcolor: (currentTheme) => alpha(currentTheme.palette.primary.main, 0.07),
+              color: 'text.primary',
+            },
+            '&.active': {
+              bgcolor: (currentTheme) => alpha(currentTheme.palette.primary.main, 0.13),
+              color: 'primary.dark',
+              '&::before': {
+                content: '""',
+                position: 'absolute',
+                insetInlineStart: 0,
+                top: 10,
+                bottom: 10,
+                width: 3,
+                borderRadius: 999,
+                bgcolor: 'primary.main',
+              },
+              '& .MuiListItemIcon-root': { color: 'primary.main' },
+            },
+          };
+          const navigationButton = item.external ? (
+            <ListItemButton
+              component="a"
+              href={item.path}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={onNavigate}
+              aria-label={isCompact ? t(item.labelKey) : undefined}
+              sx={navigationSx}
+            >
+              {navigationContent}
+            </ListItemButton>
+          ) : (
+            <ListItemButton
+              component={NavLink}
+              to={item.path}
+              end={item.path === '/' || item.path === '/inventory'}
+              onClick={onNavigate}
+              aria-label={isCompact ? t(item.labelKey) : undefined}
+              sx={navigationSx}
+            >
+              {navigationContent}
             </ListItemButton>
           );
 

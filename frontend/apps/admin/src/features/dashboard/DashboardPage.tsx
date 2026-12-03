@@ -6,6 +6,7 @@ import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
 import LocalMallOutlinedIcon from '@mui/icons-material/LocalMallOutlined';
 import LocalOfferOutlinedIcon from '@mui/icons-material/LocalOfferOutlined';
 import PaidOutlinedIcon from '@mui/icons-material/PaidOutlined';
+import PointOfSaleOutlinedIcon from '@mui/icons-material/PointOfSaleOutlined';
 import QueryStatsRoundedIcon from '@mui/icons-material/QueryStatsRounded';
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
@@ -45,6 +46,7 @@ import { useTranslation } from 'react-i18next';
 import Skeleton from 'react-loading-skeleton';
 import { useNavigate } from 'react-router-dom';
 
+import { posAppUrl } from '@/app/config';
 import { useCurrentUser } from '@/features/auth/useAuth';
 import { hasPermission, resolveMembership, useOrganizationStore } from '@/store/organizationStore';
 
@@ -53,9 +55,17 @@ interface QuickLink {
   path: string;
   icon: ElementType<SvgIconProps>;
   permission: string;
+  external?: boolean;
 }
 
 const quickLinks: QuickLink[] = [
+  {
+    labelKey: 'cashier',
+    path: posAppUrl,
+    icon: PointOfSaleOutlinedIcon,
+    permission: 'pos.sell',
+    external: true,
+  },
   { labelKey: 'orders', path: '/orders', icon: LocalMallOutlinedIcon, permission: 'orders.view' },
   {
     labelKey: 'inventory',
@@ -523,10 +533,16 @@ export default function DashboardPage() {
             {t('quickAccessSubtitle')}
           </Typography>
           <Grid container spacing={1.5}>
-            {visibleLinks.map(({ labelKey, path, icon: Icon }) => (
+            {visibleLinks.map(({ labelKey, path, icon: Icon, external }) => (
               <Grid key={path} size={{ xs: 12, sm: 6, lg: 4, xl: 2.4 }}>
                 <CardActionArea
-                  onClick={() => void navigate(path)}
+                  onClick={() => {
+                    if (external) {
+                      window.open(path, '_blank', 'noopener,noreferrer');
+                      return;
+                    }
+                    void navigate(path);
+                  }}
                   sx={{ borderRadius: 3, border: '1px solid', borderColor: 'divider', p: 1.5 }}
                 >
                   <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center' }}>

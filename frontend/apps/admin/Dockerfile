@@ -15,9 +15,11 @@ CMD ["npm", "run", "dev", "--workspace", "@royalmarket/admin", "--", "--host", "
 FROM dependencies AS build
 COPY . .
 ARG VITE_API_BASE_URL=/api/v1
+ARG VITE_POS_URL=/pos
 ARG VITE_MAP_TILE_URL=https://tile.openstreetmap.org/{z}/{x}/{y}.png
 ARG VITE_MAP_TILE_ATTRIBUTION
 ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
+ENV VITE_POS_URL=${VITE_POS_URL}
 ENV VITE_MAP_TILE_URL=${VITE_MAP_TILE_URL}
 ENV VITE_MAP_TILE_ATTRIBUTION=${VITE_MAP_TILE_ATTRIBUTION}
 RUN npm run build --workspace @royalmarket/admin

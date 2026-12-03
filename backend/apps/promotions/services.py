@@ -285,7 +285,7 @@ def _coupon(
 def calculate_checkout_pricing(
     *,
     organization: Organization,
-    customer: CustomerProfile,
+    customer: CustomerProfile | None,
     lines: Iterable[PricingLineInput],
     coupon_code: str = "",
     manual_discount_syp: Decimal = ZERO_MONEY,
@@ -343,6 +343,10 @@ def calculate_checkout_pricing(
             )
 
         if coupon_code.strip():
+            if customer is None:
+                raise ValidationError(
+                    {"coupon_code": "A customer account is required to use a coupon."}
+                )
             coupon = _coupon(
                 organization,
                 customer,

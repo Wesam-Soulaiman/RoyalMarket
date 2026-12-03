@@ -7,6 +7,7 @@ const repositoryRoot = path.resolve(currentDirectory, '../..');
 const backendUrl = process.env.E2E_BACKEND_URL ?? 'http://localhost:8000';
 const adminUrl = process.env.E2E_ADMIN_URL ?? 'http://localhost:5173';
 const customerUrl = process.env.E2E_CUSTOMER_URL ?? 'http://localhost:5174';
+const posUrl = process.env.E2E_POS_URL ?? 'http://localhost:5176';
 const password = process.env.E2E_PASSWORD ?? 'RoyalMarket-E2E#2026';
 
 export default async function globalSetup(): Promise<void> {
@@ -14,6 +15,7 @@ export default async function globalSetup(): Promise<void> {
     waitForUrl(`${backendUrl}/health/ready/`, 'Backend'),
     waitForUrl(adminUrl, 'Admin frontend'),
     waitForUrl(customerUrl, 'Customer frontend'),
+    waitForUrl(posUrl, 'POS frontend'),
   ]);
 
   try {

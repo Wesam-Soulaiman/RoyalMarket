@@ -1476,6 +1476,139 @@ export interface StorefrontMarketingBanner {
   is_external: boolean;
 }
 
+export interface POSRegister {
+  id: string;
+  code: string;
+  name_ar: string;
+  name_en: string;
+  branch: string;
+  branch_name_ar: string;
+  branch_name_en: string;
+  warehouse: string;
+  warehouse_name_ar: string;
+  warehouse_name_en: string;
+  is_active: boolean;
+}
+
+export type POSShiftStatus = 'open' | 'closed';
+
+export interface POSShift {
+  id: string;
+  register: string;
+  register_code: string;
+  register_name_ar: string;
+  register_name_en: string;
+  cashier: string;
+  cashier_code: string;
+  cashier_name: string;
+  status: POSShiftStatus;
+  opening_cash_syp: string;
+  cash_sales_syp: string;
+  cash_refunds_syp: string;
+  cash_in_syp: string;
+  cash_out_syp: string;
+  expected_cash_syp: string;
+  actual_cash_syp: string | null;
+  difference_syp: string | null;
+  closing_note: string;
+  opened_at: string;
+  closed_at: string | null;
+}
+
+export interface POSProduct {
+  variant_id: string;
+  product_name_ar: string;
+  product_name_en: string;
+  variant_name_ar: string;
+  variant_name_en: string;
+  sku: string;
+  barcode: string;
+  unit: ProductUnit;
+  unit_value: string;
+  sale_type: ProductSaleType;
+  unit_price_syp: string;
+  available_quantity: string;
+}
+
+export interface POSSaleInputLine {
+  variant_id: string;
+  quantity: string;
+}
+
+export interface POSQuoteLine {
+  variant_id: string;
+  quantity: string;
+  unit_price_syp: string;
+  gross_syp: string;
+  discount_syp: string;
+  net_syp: string;
+}
+
+export interface POSQuote {
+  subtotal_syp: string;
+  discount_syp: string;
+  total_syp: string;
+  lines: POSQuoteLine[];
+}
+
+export interface POSSaleLine {
+  id: string;
+  variant: string;
+  quantity: string;
+  returned_quantity: string;
+  original_unit_price: string;
+  original_currency: 'USD' | 'SYP';
+  exchange_rate_usd_to_syp: string;
+  unit_price_syp: string;
+  gross_syp: string;
+  discount_syp: string;
+  line_total_syp: string;
+  product_name_ar: string;
+  product_name_en: string;
+  variant_name_ar: string;
+  variant_name_en: string;
+  sku: string;
+  barcode: string;
+  unit: ProductUnit;
+  unit_value: string;
+  sale_type: ProductSaleType;
+  sort_order: number;
+}
+
+export interface POSSale {
+  id: string;
+  sale_number: string;
+  shift: string;
+  register: string;
+  register_code: string;
+  warehouse: string;
+  cashier: string;
+  cashier_code: string;
+  cashier_name: string;
+  status: 'completed' | 'partially_refunded' | 'refunded';
+  exchange_rate_usd_to_syp: string;
+  subtotal_syp: string;
+  discount_syp: string;
+  total_syp: string;
+  amount_tendered_syp: string;
+  change_syp: string;
+  refunded_syp: string;
+  discount_snapshot: Array<Record<string, unknown>>;
+  completed_at: string;
+  lines: POSSaleLine[];
+}
+
+export interface POSCashMovement {
+  id: string;
+  shift: string;
+  movement_type: 'sale' | 'refund' | 'cash_in' | 'cash_out';
+  amount_syp: string;
+  reason: string;
+  sale: string | null;
+  performed_by_code: string;
+  created_at: string;
+}
+
 export interface OrderReturnCreatePayload {
   reason: string;
   notes?: string;
@@ -3024,6 +3157,109 @@ export const deliveryApi = {
     const response = await apiClient.post<DeliveryAssignment>(
       organizationPath(organizationId, `delivery/assignments/${assignmentId}/fail/`),
       { reason },
+    );
+    return response.data;
+  },
+};
+
+export const posApi = {
+  getRegisters: async (organizationId: string): Promise<POSRegister[]> => {
+    const response = await apiClient.get<POSRegister[]>(
+      organizationPath(organizationId, 'pos/registers/'),
+    );
+    return response.data;
+  },
+  getCurrentShift: async (organizationId: string): Promise<POSShift | null> => {
+    const response = await apiClient.get<POSShift | null>(
+      organizationPath(organizationId, 'pos/shifts/current/'),
+    );
+    return response.data;
+  },
+  openShift: async (
+    organizationId: string,
+    registerId: string,
+    openingCashSyp: string,
+  ): Promise<POSShift> => {
+    const response = await apiClient.post<POSShift>(
+      organizationPath(organizationId, 'pos/shifts/open/'),
+      { register_id: registerId, opening_cash_syp: openingCashSyp },
+    );
+    return response.data;
+  },
+  closeShift: async (
+    organizationId: string,
+    shiftId: string,
+    actualCashSyp: string,
+    closingNote: string,
+  ): Promise<POSShift> => {
+    const response = await apiClient.post<POSShift>(
+      organizationPath(organizationId, `pos/shifts/${shiftId}/close/`),
+      { actual_cash_syp: actualCashSyp, closing_note: closingNote },
+    );
+    return response.data;
+  },
+  recordCashMovement: async (
+    organizationId: string,
+    shiftId: string,
+    payload: { movement_type: 'cash_in' | 'cash_out'; amount_syp: string; reason: string },
+  ): Promise<POSCashMovement> => {
+    const response = await apiClient.post<POSCashMovement>(
+      organizationPath(organizationId, `pos/shifts/${shiftId}/cash-movements/`),
+      payload,
+    );
+    return response.data;
+  },
+  scanProduct: async (
+    organizationId: string,
+    registerId: string,
+    barcode: string,
+  ): Promise<POSProduct | null> => {
+    const response = await apiClient.get<POSProduct[]>(
+      organizationPath(organizationId, 'pos/products/'),
+      { params: { register_id: registerId, barcode } },
+    );
+    return response.data[0] ?? null;
+  },
+  searchProducts: async (
+    organizationId: string,
+    registerId: string,
+    search: string,
+  ): Promise<PaginatedResponse<POSProduct>> => {
+    const response = await apiClient.get<PaginatedResponse<POSProduct>>(
+      organizationPath(organizationId, 'pos/products/'),
+      { params: { register_id: registerId, search, page_size: 20 } },
+    );
+    return response.data;
+  },
+  quoteSale: async (
+    organizationId: string,
+    shiftId: string,
+    lines: POSSaleInputLine[],
+  ): Promise<POSQuote> => {
+    const response = await apiClient.post<POSQuote>(
+      organizationPath(organizationId, 'pos/sales/quote/'),
+      { shift_id: shiftId, lines },
+    );
+    return response.data;
+  },
+  createSale: async (
+    organizationId: string,
+    payload: {
+      shift_id: string;
+      idempotency_key: string;
+      amount_tendered_syp: string;
+      lines: POSSaleInputLine[];
+    },
+  ): Promise<POSSale> => {
+    const response = await apiClient.post<POSSale>(
+      organizationPath(organizationId, 'pos/sales/'),
+      payload,
+    );
+    return response.data;
+  },
+  getSale: async (organizationId: string, saleId: string): Promise<POSSale> => {
+    const response = await apiClient.get<POSSale>(
+      organizationPath(organizationId, `pos/sales/${saleId}/`),
     );
     return response.data;
   },

@@ -52,6 +52,7 @@ LOCAL_APPS = [
     "apps.notifications.apps.NotificationsConfig",
     "apps.orders.apps.OrdersConfig",
     "apps.organizations.apps.OrganizationsConfig",
+    "apps.pos.apps.PosConfig",
     "apps.procurement.apps.ProcurementConfig",
     "apps.promotions.apps.PromotionsConfig",
     "apps.reports.apps.ReportsConfig",

@@ -59,6 +59,10 @@ urlpatterns = [
         include("apps.procurement.api.urls"),
     ),
     path(
+        "api/v1/organizations/<uuid:organization_id>/pos/",
+        include("apps.pos.api.urls"),
+    ),
+    path(
         "api/v1/organizations/<uuid:organization_id>/marketing/",
         include("apps.promotions.api.urls"),
     ),

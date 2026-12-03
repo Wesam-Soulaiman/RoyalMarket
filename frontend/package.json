@@ -10,6 +10,7 @@
   "scripts": {
     "dev:admin": "npm run dev --workspace @royalmarket/admin",
     "dev:customer": "npm run dev --workspace @royalmarket/customer",
+    "dev:pos": "npm run dev --workspace @royalmarket/pos",
     "build": "npm run build --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present && npm run lint:e2e",
     "lint:e2e": "eslint playwright.config.ts e2e --max-warnings 0",

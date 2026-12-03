@@ -101,6 +101,50 @@ services:
         - action: rebuild
           path: ./frontend/packages/api-client/package.json
 
+  pos:
+    build:
+      target: development
+    image: royalmarket-pos:development
+    command:
+      [
+        "npm",
+        "run",
+        "dev",
+        "--workspace",
+        "@royalmarket/pos",
+        "--",
+        "--host",
+        "0.0.0.0",
+      ]
+    environment:
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api/v1}
+      VITE_CACHE_DIR: /workspace/node_modules/.vite/pos
+      VITE_PROXY_TARGET: http://backend:8000
+    volumes:
+      - pos_node_modules:/workspace/node_modules
+    ports:
+      - "127.0.0.1:${POS_PORT:-5176}:5175"
+    develop:
+      watch:
+        - action: sync
+          path: ./frontend/apps/pos
+          target: /workspace/apps/pos
+          initial_sync: true
+          ignore:
+            - package.json
+        - action: sync
+          path: ./frontend/packages/api-client/src
+          target: /workspace/packages/api-client/src
+          initial_sync: true
+        - action: rebuild
+          path: ./frontend/package.json
+        - action: rebuild
+          path: ./frontend/package-lock.json
+        - action: rebuild
+          path: ./frontend/apps/pos/package.json
+        - action: rebuild
+          path: ./frontend/packages/api-client/package.json
+
   backend:
     build:
       target: development
@@ -224,4 +268,5 @@ services:
 volumes:
   admin_node_modules:
   customer_node_modules:
+  pos_node_modules:
   minio_data:

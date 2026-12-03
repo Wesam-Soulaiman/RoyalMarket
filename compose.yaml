@@ -47,6 +47,22 @@ services:
     networks:
       - royalmarket
 
+  pos:
+    build:
+      context: ./frontend
+      dockerfile: apps/pos/Dockerfile
+      target: production
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api/v1}
+    image: royalmarket-pos:production
+    depends_on:
+      backend:
+        condition: service_healthy
+    expose:
+      - "80"
+    networks:
+      - royalmarket
+
   backend:
     build:
       context: ./backend

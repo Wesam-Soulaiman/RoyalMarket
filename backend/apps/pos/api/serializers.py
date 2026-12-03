@@ -3,7 +3,15 @@ from typing import Any
 
 from rest_framework import serializers
 
-from apps.pos.models import POSCashMovement, POSRegister, POSSale, POSSaleLine, POSShift
+from apps.pos.models import (
+    POSCashMovement,
+    POSRegister,
+    POSReturn,
+    POSReturnLine,
+    POSSale,
+    POSSaleLine,
+    POSShift,
+)
 
 
 class POSRegisterSerializer(serializers.ModelSerializer[POSRegister]):
@@ -106,6 +114,7 @@ class POSCashMovementSerializer(serializers.ModelSerializer[POSCashMovement]):
             "amount_syp",
             "reason",
             "sale",
+            "pos_return",
             "performed_by_code",
             "created_at",
         )
@@ -136,6 +145,11 @@ class POSSaleCreateSerializer(POSSaleQuoteWriteSerializer):
 
 
 class POSSaleLineSerializer(serializers.ModelSerializer[POSSaleLine]):
+    remaining_returnable_quantity = serializers.SerializerMethodField()
+
+    def get_remaining_returnable_quantity(self, line: POSSaleLine) -> Decimal:
+        return line.quantity - line.returned_quantity
+
     class Meta:
         model = POSSaleLine
         fields = (
@@ -143,6 +157,8 @@ class POSSaleLineSerializer(serializers.ModelSerializer[POSSaleLine]):
             "variant",
             "quantity",
             "returned_quantity",
+            "remaining_returnable_quantity",
+            "refunded_syp",
             "original_unit_price",
             "original_currency",
             "exchange_rate_usd_to_syp",
@@ -164,8 +180,62 @@ class POSSaleLineSerializer(serializers.ModelSerializer[POSSaleLine]):
         read_only_fields = fields
 
 
+class POSReturnLineSerializer(serializers.ModelSerializer[POSReturnLine]):
+    class Meta:
+        model = POSReturnLine
+        fields = (
+            "id",
+            "sale_line",
+            "variant",
+            "quantity",
+            "condition",
+            "unit_refund_syp",
+            "refund_amount_syp",
+            "product_name_ar",
+            "product_name_en",
+            "variant_name_ar",
+            "variant_name_en",
+            "sku",
+            "barcode",
+            "unit",
+            "unit_value",
+            "sort_order",
+        )
+        read_only_fields = fields
+
+
+class POSReturnSerializer(serializers.ModelSerializer[POSReturn]):
+    lines = POSReturnLineSerializer(many=True, read_only=True)
+    processed_by_code = serializers.CharField(
+        source="processed_by.employee_code",
+        read_only=True,
+    )
+    processed_by_name = serializers.CharField(
+        source="processed_by.user.full_name",
+        read_only=True,
+    )
+
+    class Meta:
+        model = POSReturn
+        fields = (
+            "id",
+            "return_number",
+            "sale",
+            "shift",
+            "reason",
+            "total_refund_syp",
+            "processed_by",
+            "processed_by_code",
+            "processed_by_name",
+            "processed_at",
+            "lines",
+        )
+        read_only_fields = fields
+
+
 class POSSaleSerializer(serializers.ModelSerializer[POSSale]):
     lines = POSSaleLineSerializer(many=True, read_only=True)
+    returns = POSReturnSerializer(many=True, read_only=True)
     register_code = serializers.CharField(source="register.code", read_only=True)
     cashier_code = serializers.CharField(source="cashier.employee_code", read_only=True)
     cashier_name = serializers.CharField(source="cashier.user.full_name", read_only=True)
@@ -193,6 +263,7 @@ class POSSaleSerializer(serializers.ModelSerializer[POSSale]):
             "discount_snapshot",
             "completed_at",
             "lines",
+            "returns",
         )
         read_only_fields = fields
 
@@ -226,3 +297,19 @@ class POSQuoteSerializer(serializers.Serializer[Any]):
     discount_syp = serializers.DecimalField(max_digits=18, decimal_places=2)
     total_syp = serializers.DecimalField(max_digits=18, decimal_places=2)
     lines = POSQuoteLineSerializer(many=True)
+
+
+class POSReturnLineWriteSerializer(serializers.Serializer[Any]):
+    sale_line_id = serializers.UUIDField()
+    quantity = serializers.DecimalField(
+        max_digits=18,
+        decimal_places=3,
+        min_value=Decimal("0.001"),
+    )
+    condition = serializers.ChoiceField(choices=POSReturnLine.Condition.choices)
+
+
+class POSReturnCreateSerializer(serializers.Serializer[Any]):
+    shift_id = serializers.UUIDField()
+    reason = serializers.CharField(max_length=500, trim_whitespace=True)
+    lines = POSReturnLineWriteSerializer(many=True, allow_empty=False)

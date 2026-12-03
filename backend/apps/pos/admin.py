@@ -1,6 +1,14 @@
 from django.contrib import admin
 
-from apps.pos.models import POSCashMovement, POSRegister, POSSale, POSSaleLine, POSShift
+from apps.pos.models import (
+    POSCashMovement,
+    POSRegister,
+    POSReturn,
+    POSReturnLine,
+    POSSale,
+    POSSaleLine,
+    POSShift,
+)
 
 
 @admin.register(POSRegister)
@@ -26,6 +34,7 @@ class POSSaleLineInline(admin.TabularInline):  # type: ignore[type-arg]
         "variant",
         "quantity",
         "returned_quantity",
+        "refunded_syp",
         "unit_price_syp",
         "discount_syp",
         "line_total_syp",
@@ -39,6 +48,36 @@ class POSSaleAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
     search_fields = ("sale_number", "lines__barcode", "lines__sku")
     readonly_fields = ("completed_at", "created_at", "updated_at")
     inlines = (POSSaleLineInline,)
+
+
+class POSReturnLineInline(admin.TabularInline):  # type: ignore[type-arg]
+    model = POSReturnLine
+    extra = 0
+    can_delete = False
+    readonly_fields = (
+        "sale_line",
+        "variant",
+        "quantity",
+        "condition",
+        "unit_refund_syp",
+        "refund_amount_syp",
+    )
+
+
+@admin.register(POSReturn)
+class POSReturnAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
+    list_display = (
+        "return_number",
+        "sale",
+        "shift",
+        "total_refund_syp",
+        "processed_by",
+        "processed_at",
+    )
+    list_filter = ("organization", "processed_at")
+    search_fields = ("return_number", "sale__sale_number", "lines__barcode", "reason")
+    readonly_fields = ("processed_at", "created_at", "updated_at")
+    inlines = (POSReturnLineInline,)
 
 
 @admin.register(POSCashMovement)

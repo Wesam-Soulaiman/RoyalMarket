@@ -380,6 +380,7 @@ class POSSaleLine(TenantModel):
     )
     quantity = models.DecimalField(max_digits=18, decimal_places=3)
     returned_quantity = models.DecimalField(max_digits=18, decimal_places=3, default=0)
+    refunded_syp = models.DecimalField(max_digits=18, decimal_places=2, default=0)
     original_unit_price = models.DecimalField(max_digits=18, decimal_places=2)
     original_currency = models.CharField(max_length=3, choices=ProductVariant.Currency.choices)
     exchange_rate_usd_to_syp = models.DecimalField(max_digits=18, decimal_places=4)
@@ -419,6 +420,8 @@ class POSSaleLine(TenantModel):
                 condition=models.Q(quantity__gt=0)
                 & models.Q(returned_quantity__gte=0)
                 & models.Q(returned_quantity__lte=models.F("quantity"))
+                & models.Q(refunded_syp__gte=0)
+                & models.Q(refunded_syp__lte=models.F("line_total_syp"))
                 & models.Q(original_unit_price__gt=0)
                 & models.Q(exchange_rate_usd_to_syp__gt=0)
                 & models.Q(unit_price_syp__gt=0)
@@ -446,6 +449,184 @@ class POSSaleLine(TenantModel):
 
     def __str__(self) -> str:
         return f"{self.sale.sale_number} — {self.product_name_ar}"
+
+
+class POSReturnSequence(TenantModel):
+    organization = models.OneToOneField(
+        "organizations.Organization",
+        on_delete=models.PROTECT,
+        related_name="pos_return_sequence",
+    )
+    next_number = models.PositiveBigIntegerField(default=1)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(next_number__gte=1),
+                name="pos_return_sequence_positive",
+            )
+        ]
+
+
+class POSReturn(TenantModel):
+    organization = models.ForeignKey(
+        "organizations.Organization",
+        on_delete=models.PROTECT,
+        related_name="pos_returns",
+        db_index=False,
+    )
+    sale = models.ForeignKey(
+        POSSale,
+        on_delete=models.PROTECT,
+        related_name="returns",
+        db_index=False,
+    )
+    shift = models.ForeignKey(
+        POSShift,
+        on_delete=models.PROTECT,
+        related_name="returns",
+        db_index=False,
+    )
+    return_number = models.CharField(max_length=32)
+    reason = models.CharField(max_length=500)
+    total_refund_syp = models.DecimalField(max_digits=18, decimal_places=2)
+    processed_by = models.ForeignKey(
+        "accounts.EmployeeProfile",
+        on_delete=models.PROTECT,
+        related_name="processed_pos_returns",
+    )
+    processed_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ("-processed_at", "-id")
+        indexes = [
+            models.Index(
+                fields=("organization", "-processed_at", "id"),
+                name="pos_return_list_idx",
+            ),
+            models.Index(
+                fields=("organization", "sale", "-processed_at", "id"),
+                name="pos_return_sale_idx",
+            ),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=("organization", "return_number"),
+                name="pos_return_org_number_uniq",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(total_refund_syp__gte=0),
+                name="pos_return_refund_nonnegative",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(reason="") & models.Q(reason=Trim("reason")),
+                name="pos_return_reason_canon",
+            ),
+        ]
+
+    def clean(self) -> None:
+        super().clean()
+        self.reason = self.reason.strip()
+        errors: dict[str, str] = {}
+        for field_name in ("sale", "shift", "processed_by"):
+            related = getattr(self, field_name)
+            if related is not None and related.organization_id != self.organization_id:
+                errors[field_name] = "The related record belongs to another organization."
+        if errors:
+            raise ValidationError(errors)
+
+    def __str__(self) -> str:
+        return self.return_number
+
+
+class POSReturnLine(TenantModel):
+    class Condition(models.TextChoices):
+        SALEABLE = "saleable", "Saleable"
+        DAMAGED = "damaged", "Damaged"
+
+    organization = models.ForeignKey(
+        "organizations.Organization",
+        on_delete=models.PROTECT,
+        related_name="pos_return_lines",
+        db_index=False,
+    )
+    pos_return = models.ForeignKey(
+        POSReturn,
+        on_delete=models.PROTECT,
+        related_name="lines",
+        db_index=False,
+    )
+    sale_line = models.ForeignKey(
+        POSSaleLine,
+        on_delete=models.PROTECT,
+        related_name="return_lines",
+        db_index=False,
+    )
+    variant = models.ForeignKey(
+        ProductVariant,
+        on_delete=models.PROTECT,
+        related_name="pos_return_lines",
+        db_index=False,
+    )
+    quantity = models.DecimalField(max_digits=18, decimal_places=3)
+    condition = models.CharField(max_length=16, choices=Condition.choices)
+    unit_refund_syp = models.DecimalField(max_digits=18, decimal_places=2)
+    refund_amount_syp = models.DecimalField(max_digits=18, decimal_places=2)
+    product_name_ar = models.CharField(max_length=180)
+    product_name_en = models.CharField(max_length=180)
+    variant_name_ar = models.CharField(max_length=180)
+    variant_name_en = models.CharField(max_length=180)
+    sku = models.CharField(max_length=80, blank=True)
+    barcode = models.CharField(max_length=80, blank=True)
+    unit = models.CharField(max_length=16, choices=ProductVariant.Unit.choices)
+    unit_value = models.DecimalField(max_digits=12, decimal_places=3)
+    sort_order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ("pos_return_id", "sort_order", "id")
+        indexes = [
+            models.Index(
+                fields=("organization", "pos_return", "sort_order", "id"),
+                name="pos_ret_line_return_idx",
+            ),
+            models.Index(
+                fields=("organization", "sale_line", "id"),
+                name="pos_ret_line_sale_idx",
+            ),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=("pos_return", "sale_line"),
+                name="pos_ret_line_sale_uniq",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(quantity__gt=0)
+                & models.Q(unit_refund_syp__gte=0)
+                & models.Q(refund_amount_syp__gte=0),
+                name="pos_ret_line_values_valid",
+            ),
+        ]
+
+    def clean(self) -> None:
+        super().clean()
+        errors: dict[str, str] = {}
+        for field_name in ("pos_return", "sale_line", "variant"):
+            related = getattr(self, field_name)
+            if related is not None and related.organization_id != self.organization_id:
+                errors[field_name] = "The related record belongs to another organization."
+        if (
+            self.pos_return_id
+            and self.sale_line_id
+            and self.sale_line.sale_id != self.pos_return.sale_id
+        ):
+            errors["sale_line"] = "The line does not belong to the returned sale."
+        if self.sale_line_id and self.variant_id and self.sale_line.variant_id != self.variant_id:
+            errors["variant"] = "The variant does not match the sale line."
+        if errors:
+            raise ValidationError(errors)
+
+    def __str__(self) -> str:
+        return f"{self.pos_return.return_number} — {self.product_name_ar}"
 
 
 class POSCashMovement(TenantModel):
@@ -477,6 +658,13 @@ class POSCashMovement(TenantModel):
         blank=True,
         null=True,
     )
+    pos_return = models.OneToOneField(
+        POSReturn,
+        on_delete=models.PROTECT,
+        related_name="cash_movement",
+        blank=True,
+        null=True,
+    )
     performed_by = models.ForeignKey(
         "accounts.EmployeeProfile",
         on_delete=models.PROTECT,
@@ -502,15 +690,27 @@ class POSCashMovement(TenantModel):
             ),
             models.CheckConstraint(
                 condition=(
-                    models.Q(movement_type="sale", sale__isnull=False)
-                    | models.Q(movement_type="refund", sale__isnull=False)
-                    | models.Q(movement_type__in=("cash_in", "cash_out"), sale__isnull=True)
+                    models.Q(
+                        movement_type="sale",
+                        sale__isnull=False,
+                        pos_return__isnull=True,
+                    )
+                    | models.Q(
+                        movement_type="refund",
+                        sale__isnull=False,
+                        pos_return__isnull=False,
+                    )
+                    | models.Q(
+                        movement_type__in=("cash_in", "cash_out"),
+                        sale__isnull=True,
+                        pos_return__isnull=True,
+                    )
                 ),
                 name="pos_cash_sale_link_valid",
             ),
             models.UniqueConstraint(
                 fields=("sale", "movement_type"),
-                condition=models.Q(sale__isnull=False),
+                condition=models.Q(movement_type="sale"),
                 name="pos_cash_sale_type_uniq",
             ),
         ]
@@ -525,8 +725,20 @@ class POSCashMovement(TenantModel):
         if sale is not None:
             if sale.organization_id != self.organization_id:
                 errors["sale"] = "The sale belongs to another organization."
-            elif self.shift_id and sale.shift_id != self.shift_id:
+            elif (
+                self.shift_id
+                and sale.shift_id != self.shift_id
+                and self.movement_type == self.Type.SALE
+            ):
                 errors["sale"] = "The sale does not belong to this shift."
+        pos_return = self.pos_return
+        if pos_return is not None:
+            if pos_return.organization_id != self.organization_id:
+                errors["pos_return"] = "The return belongs to another organization."
+            elif sale is not None and pos_return.sale_id != sale.id:
+                errors["pos_return"] = "The return does not belong to this sale."
+            elif self.shift_id and pos_return.shift_id != self.shift_id:
+                errors["pos_return"] = "The return does not belong to this shift."
         if self.performed_by_id and self.performed_by.organization_id != self.organization_id:
             errors["performed_by"] = "The employee belongs to another organization."
         if errors:

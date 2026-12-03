@@ -19,10 +19,12 @@ from apps.inventory.models import InventoryBalance, StockMovement
 from apps.inventory.services import set_opening_balance
 from apps.orders.services import set_active_exchange_rate
 from apps.organizations.services import OrganizationSetup, create_organization_with_defaults
-from apps.pos.models import POSCashMovement, POSRegister, POSSale, POSShift
+from apps.pos.models import POSCashMovement, POSRegister, POSReturnLine, POSSale, POSShift
 from apps.pos.services import (
     POSLineInput,
+    POSReturnLineInput,
     close_pos_shift,
+    create_pos_return,
     create_pos_sale,
     open_pos_shift,
     record_manual_cash_movement,
@@ -248,6 +250,105 @@ def test_pos_api_scans_quotes_and_completes_sale() -> None:
     assert sale_response.json()["change_syp"] == "20000.00"
     balance.refresh_from_db()
     assert balance.on_hand == Decimal("7.000")
+
+    return_url = reverse(
+        "pos-api:return-create",
+        kwargs={
+            "organization_id": store.organization.id,
+            "sale_id": sale_response.json()["id"],
+        },
+    )
+    return_response = _json_request(
+        client,
+        "post",
+        return_url,
+        {
+            "shift_id": shift_id,
+            "reason": "Customer changed their mind",
+            "lines": [
+                {
+                    "sale_line_id": sale_response.json()["lines"][0]["id"],
+                    "quantity": "1.000",
+                    "condition": "saleable",
+                }
+            ],
+        },
+    )
+    assert return_response.status_code == 201
+    assert return_response.json()["total_refund_syp"] == "10000.00"
+    balance.refresh_from_db()
+    assert balance.on_hand == Decimal("8.000")
+
+
+@pytest.mark.django_db
+def test_pos_return_supports_partial_saleable_and_damaged_items() -> None:
+    store = _store("pos-return-store")
+    cashier = _employee(store)
+    register = _register(store)
+    variant = _variant(store)
+    balance = InventoryBalance.objects.get(warehouse=store.warehouse, variant=variant)
+    set_opening_balance(balance, quantity="10", reason="Opening stock", performed_by=cashier)
+    set_active_exchange_rate(organization=store.organization, usd_to_syp="15000")
+    shift = open_pos_shift(register, cashier=cashier, opening_cash_syp="50000")
+    sale = create_pos_sale(
+        organization=store.organization,
+        shift=shift,
+        cashier=cashier,
+        lines=(POSLineInput(variant_id=variant.id, quantity=Decimal("2.000")),),
+        amount_tendered_syp="20000",
+        idempotency_key=uuid4(),
+    )
+    sale_line = sale.lines.get()
+
+    first_return = create_pos_return(
+        sale,
+        shift=shift,
+        lines=(
+            POSReturnLineInput(
+                sale_line_id=sale_line.id,
+                quantity=Decimal("1.000"),
+                condition=POSReturnLine.Condition.SALEABLE,
+            ),
+        ),
+        reason="Unopened item",
+        performed_by=cashier,
+    )
+    balance.refresh_from_db()
+    sale.refresh_from_db()
+    sale_line.refresh_from_db()
+    shift.refresh_from_db()
+    assert first_return.total_refund_syp == Decimal("10000.00")
+    assert balance.on_hand == Decimal("9.000")
+    assert sale.status == POSSale.Status.PARTIALLY_REFUNDED
+    assert sale_line.returned_quantity == Decimal("1.000")
+    assert sale_line.refunded_syp == Decimal("10000.00")
+    assert shift.cash_refunds_syp == Decimal("10000.00")
+
+    second_return = create_pos_return(
+        sale,
+        shift=shift,
+        lines=(
+            POSReturnLineInput(
+                sale_line_id=sale_line.id,
+                quantity=Decimal("1.000"),
+                condition=POSReturnLine.Condition.DAMAGED,
+            ),
+        ),
+        reason="Damaged package",
+        performed_by=cashier,
+    )
+    balance.refresh_from_db()
+    sale.refresh_from_db()
+    sale_line.refresh_from_db()
+    shift.refresh_from_db()
+    assert second_return.total_refund_syp == Decimal("10000.00")
+    assert balance.on_hand == Decimal("9.000")
+    assert sale.status == POSSale.Status.REFUNDED
+    assert sale.refunded_syp == Decimal("20000.00")
+    assert sale_line.returned_quantity == Decimal("2.000")
+    assert shift.cash_refunds_syp == Decimal("20000.00")
+    assert POSCashMovement.objects.filter(movement_type=POSCashMovement.Type.REFUND).count() == 2
+    assert AuditLog.objects.filter(action="pos.return.created").count() == 2
 
 
 @pytest.mark.django_db

@@ -29,6 +29,18 @@ test('cashier completes a cash sale and closes the shift', async ({ browser }) =
     await expect(page.getByText('Sales receipt')).toBeVisible();
     await page.getByRole('button', { name: 'Close', exact: true }).click();
 
+    await page.getByRole('button', { name: 'Return', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Return a POS sale' })).toBeVisible();
+    await page.getByLabel('Receipt number or barcode').fill(seededBarcode);
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await page.locator('.return-search-row:not([disabled])').first().click();
+    await page.getByLabel('Return quantity').fill('1');
+    await page.getByLabel('Return reason').fill('E2E sale return');
+    await page.getByRole('button', { name: 'Confirm return and refund' }).click();
+    await expect(page.getByRole('heading', { name: 'Return completed' })).toBeVisible();
+    await expect(page.getByText('Cash return receipt')).toBeVisible();
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+
     await page.getByRole('button', { name: 'Close shift' }).click();
     await expect(page.getByRole('heading', { name: 'Close POS shift' })).toBeVisible();
     await page.getByRole('button', { name: 'Confirm shift close' }).click();

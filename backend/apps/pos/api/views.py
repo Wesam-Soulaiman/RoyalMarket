@@ -25,6 +25,8 @@ from apps.pos.api.serializers import (
     POSProductSerializer,
     POSQuoteSerializer,
     POSRegisterSerializer,
+    POSReturnCreateSerializer,
+    POSReturnSerializer,
     POSSaleCreateSerializer,
     POSSaleQuoteWriteSerializer,
     POSSaleSerializer,
@@ -32,10 +34,12 @@ from apps.pos.api.serializers import (
     POSShiftOpenSerializer,
     POSShiftSerializer,
 )
-from apps.pos.models import POSRegister, POSSale, POSShift
+from apps.pos.models import POSRegister, POSReturn, POSSale, POSShift
 from apps.pos.services import (
     POSLineInput,
+    POSReturnLineInput,
     close_pos_shift,
+    create_pos_return,
     create_pos_sale,
     open_pos_shift,
     quote_pos_sale,
@@ -57,6 +61,14 @@ def _sale_queryset(organization_id: UUID) -> QuerySet[POSSale]:
     return (
         POSSale.objects.filter(organization_id=organization_id)
         .select_related("shift", "register", "warehouse", "cashier", "cashier__user")
+        .prefetch_related("lines", "returns", "returns__lines")
+    )
+
+
+def _return_queryset(organization_id: UUID) -> QuerySet[POSReturn]:
+    return (
+        POSReturn.objects.filter(organization_id=organization_id)
+        .select_related("sale", "shift", "processed_by", "processed_by__user")
         .prefetch_related("lines")
     )
 
@@ -371,3 +383,48 @@ class POSSaleDetailView(OrganizationAPIView):
         del request
         sale = get_object_or_404(_sale_queryset(organization_id), id=sale_id)
         return Response(POSSaleSerializer(sale).data)
+
+
+class POSReturnCreateView(OrganizationAPIView):
+    required_permissions = {"POST": "pos.return"}
+
+    @extend_schema(
+        request=POSReturnCreateSerializer,
+        responses={status.HTTP_201_CREATED: POSReturnSerializer},
+    )
+    def post(
+        self,
+        request: Request,
+        organization_id: UUID,
+        sale_id: UUID,
+    ) -> Response:
+        serializer = POSReturnCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = cast(dict[str, Any], serializer.validated_data)
+        sale = get_object_or_404(_sale_queryset(organization_id), id=sale_id)
+        shift = get_object_or_404(
+            _shift_queryset(organization_id),
+            id=data["shift_id"],
+            cashier=self.employee_profile,
+            status=POSShift.Status.OPEN,
+        )
+        try:
+            return_record = create_pos_return(
+                sale,
+                shift=shift,
+                lines=(
+                    POSReturnLineInput(
+                        sale_line_id=cast(UUID, line["sale_line_id"]),
+                        quantity=cast(Decimal, line["quantity"]),
+                        condition=cast(str, line["condition"]),
+                    )
+                    for line in cast(list[dict[str, Any]], data["lines"])
+                ),
+                reason=cast(str, data["reason"]),
+                performed_by=self.employee_profile,
+                audit_context=audit_context_from_request(request),
+            )
+        except DjangoValidationError as exc:
+            raise_api_validation_error(exc)
+        payload = _return_queryset(organization_id).get(id=return_record.id)
+        return Response(POSReturnSerializer(payload).data, status=status.HTTP_201_CREATED)

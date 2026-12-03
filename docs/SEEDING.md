@@ -161,6 +161,14 @@ docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen 
 
 يولد الأمر صورة المصدر محليًا، ثم يمررها عبر خط معالجة الصور نفسه المستخدم عند الرفع من لوحة الإدارة. ينشئ البانر المفقود فقط ويحافظ على نصوصه وصورته وإعداداته عند إعادة التشغيل، كما يستدعيه `seed_e2e` تلقائيًا لتجربة صفحة إدارة البانرات وظهورها في متجر الزبون.
 
+## جهاز الكاشير ودوره التجريبي
+
+```powershell
+docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_pos --organization-slug=royal-market
+```
+
+ينشئ الأمر جهاز `POS-01` مرتبطًا بالفرع والمستودع الافتراضيين، وينشئ دور `Cashier` ديناميكيًا مع صلاحيات فتح وإغلاق الوردية والبيع والمرتجع. إذا كان الدور موجودًا يضيف صلاحيات POS المفقودة ولا يحذف أي صلاحيات أضيفت يدويًا. الأمر قابل لإعادة التشغيل ولا يكرر الجهاز أو الدور، ويستدعيه `seed_e2e` تلقائيًا.
+
 ## أوامر التأسيس الحالية
 
 ```powershell
@@ -211,4 +219,7 @@ docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen 
 
 # مرتجع جزئي تجريبي مع استرداد نقدي وإعادة المنتج الصالح إلى المخزون
 docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_returns --organization-slug=royal-market
+
+# جهاز الكاشير الافتراضي ودور الكاشير الديناميكي
+docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py seed_pos --organization-slug=royal-market
 ```

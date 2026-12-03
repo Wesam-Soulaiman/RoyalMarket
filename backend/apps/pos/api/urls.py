@@ -5,6 +5,7 @@ from apps.pos.api.views import (
     POSCurrentShiftView,
     POSProductListView,
     POSRegisterListView,
+    POSReturnCreateView,
     POSSaleDetailView,
     POSSaleListCreateView,
     POSSaleQuoteView,
@@ -28,4 +29,9 @@ urlpatterns = [
     path("sales/quote/", POSSaleQuoteView.as_view(), name="sale-quote"),
     path("sales/", POSSaleListCreateView.as_view(), name="sale-list-create"),
     path("sales/<uuid:sale_id>/", POSSaleDetailView.as_view(), name="sale-detail"),
+    path(
+        "sales/<uuid:sale_id>/returns/",
+        POSReturnCreateView.as_view(),
+        name="return-create",
+    ),
 ]

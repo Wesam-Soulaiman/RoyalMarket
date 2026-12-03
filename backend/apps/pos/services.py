@@ -11,13 +11,21 @@ from django.utils import timezone
 from apps.accounts.models import EmployeeProfile
 from apps.audit.services import AuditContext, record_audit_event
 from apps.catalog.models import ProductVariant
-from apps.inventory.services import record_direct_sale
+from apps.inventory.models import InventoryBalance
+from apps.inventory.services import (
+    record_damaged_return,
+    record_direct_sale,
+    return_saleable_stock,
+)
 from apps.orders.models import SalesExchangeRate
 from apps.orders.services import OrderLineInput, PreparedOrderLine, prepare_order_lines
 from apps.organizations.models import Organization
 from apps.pos.models import (
     POSCashMovement,
     POSRegister,
+    POSReturn,
+    POSReturnLine,
+    POSReturnSequence,
     POSSale,
     POSSaleLine,
     POSSaleSequence,
@@ -39,6 +47,13 @@ class POSQuote:
     prepared_lines: tuple[PreparedOrderLine, ...]
     pricing: CheckoutPricing
     exchange_rate: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class POSReturnLineInput:
+    sale_line_id: UUID
+    quantity: Decimal
+    condition: str
 
 
 def _money(value: Decimal | int | str, field: str) -> Decimal:
@@ -245,6 +260,19 @@ def _next_sale_number(organization: Organization) -> str:
     return f"POS-{number:08d}"
 
 
+def _next_return_number(organization: Organization) -> str:
+    sequence, _created = POSReturnSequence.objects.get_or_create(
+        organization=organization,
+        defaults={"next_number": 1},
+    )
+    locked = POSReturnSequence.objects.select_for_update().get(pk=sequence.pk)
+    number = locked.next_number
+    locked.next_number += 1
+    locked.full_clean()
+    locked.save(update_fields=("next_number", "updated_at"))
+    return f"POS-RET-{number:08d}"
+
+
 def _discount_snapshot(pricing: CheckoutPricing) -> list[dict[str, Any]]:
     return [
         {
@@ -396,6 +424,221 @@ def create_pos_sale(
         context=audit_context,
     )
     return sale
+
+
+@transaction.atomic
+def create_pos_return(
+    sale: POSSale,
+    *,
+    shift: POSShift,
+    lines: Iterable[POSReturnLineInput],
+    reason: str,
+    performed_by: EmployeeProfile,
+    audit_context: AuditContext | None = None,
+) -> POSReturn:
+    locked_shift = (
+        POSShift.objects.select_for_update()
+        .select_related("organization", "register", "cashier")
+        .get(pk=shift.pk)
+    )
+    _validate_employee(locked_shift.organization, performed_by)
+    if locked_shift.status != POSShift.Status.OPEN:
+        raise ValidationError({"shift": "Returns require an open shift."})
+    if locked_shift.cashier_id != performed_by.id:
+        raise ValidationError({"shift": "This shift belongs to another cashier."})
+
+    locked_sale = (
+        POSSale.objects.select_for_update()
+        .select_related("organization", "warehouse")
+        .get(pk=sale.pk, organization=locked_shift.organization)
+    )
+    if locked_sale.status == POSSale.Status.REFUNDED:
+        raise ValidationError({"sale": "This sale was already returned in full."})
+    normalized_reason = reason.strip()
+    if not normalized_reason:
+        raise ValidationError({"reason": "A return reason is required."})
+    requested_lines = list(lines)
+    if not requested_lines:
+        raise ValidationError({"lines": "Select at least one item to return."})
+    requested_ids = [line.sale_line_id for line in requested_lines]
+    if len(set(requested_ids)) != len(requested_ids):
+        raise ValidationError({"lines": "Each sale line can appear only once."})
+
+    sale_lines = list(
+        POSSaleLine.objects.select_for_update()
+        .filter(sale=locked_sale)
+        .select_related("variant")
+        .order_by("sort_order", "id")
+    )
+    line_by_id = {line.id: line for line in sale_lines}
+    if any(line_id not in line_by_id for line_id in requested_ids):
+        raise ValidationError({"lines": "One or more lines do not belong to this sale."})
+
+    prepared: list[tuple[POSSaleLine, Decimal, str, Decimal, Decimal]] = []
+    total_refund = Decimal("0.00")
+    for item in requested_lines:
+        sale_line = line_by_id[item.sale_line_id]
+        quantity = item.quantity.quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
+        if quantity <= 0 or quantity != item.quantity:
+            raise ValidationError({"quantity": "Return quantity must be a positive 0.001 step."})
+        if item.condition not in POSReturnLine.Condition.values:
+            raise ValidationError({"condition": "Unknown return item condition."})
+        remaining_quantity = sale_line.quantity - sale_line.returned_quantity
+        if quantity > remaining_quantity:
+            raise ValidationError(
+                {
+                    "quantity": (
+                        f"Return quantity for {sale_line.product_name_en} exceeds "
+                        f"the remaining {remaining_quantity}."
+                    )
+                }
+            )
+        remaining_refund = sale_line.line_total_syp - sale_line.refunded_syp
+        if quantity == remaining_quantity:
+            refund_amount = remaining_refund
+        else:
+            refund_amount = (sale_line.line_total_syp * quantity / sale_line.quantity).quantize(
+                MONEY_STEP, rounding=ROUND_HALF_UP
+            )
+            refund_amount = min(refund_amount, remaining_refund)
+        unit_refund = (refund_amount / quantity).quantize(MONEY_STEP, rounding=ROUND_HALF_UP)
+        prepared.append((sale_line, quantity, item.condition, unit_refund, refund_amount))
+        total_refund += refund_amount
+
+    if total_refund > locked_shift.expected_cash_syp:
+        raise ValidationError(
+            {"refund": "The drawer does not contain enough cash for this refund."}
+        )
+
+    return_record = POSReturn(
+        organization=locked_sale.organization,
+        sale=locked_sale,
+        shift=locked_shift,
+        return_number=_next_return_number(locked_sale.organization),
+        reason=normalized_reason,
+        total_refund_syp=total_refund,
+        processed_by=performed_by,
+    )
+    return_record.full_clean()
+    return_record.save(force_insert=True)
+
+    balances = {
+        balance.variant_id: balance
+        for balance in InventoryBalance.objects.select_for_update()
+        .filter(
+            organization=locked_sale.organization,
+            warehouse=locked_sale.warehouse,
+            variant_id__in=[line.variant_id for line, *_rest in prepared],
+        )
+        .order_by("id")
+    }
+    if len(balances) != len({line.variant_id for line, *_rest in prepared}):
+        raise ValidationError({"inventory": "Inventory balance is missing for a returned item."})
+
+    audit_lines: list[dict[str, object]] = []
+    movement_reason = (
+        f"POS return {return_record.return_number} for {locked_sale.sale_number}: "
+        f"{normalized_reason}"
+    )
+    for sale_line, quantity, condition, unit_refund, refund_amount in prepared:
+        return_line = POSReturnLine(
+            organization=locked_sale.organization,
+            pos_return=return_record,
+            sale_line=sale_line,
+            variant=sale_line.variant,
+            quantity=quantity,
+            condition=condition,
+            unit_refund_syp=unit_refund,
+            refund_amount_syp=refund_amount,
+            product_name_ar=sale_line.product_name_ar,
+            product_name_en=sale_line.product_name_en,
+            variant_name_ar=sale_line.variant_name_ar,
+            variant_name_en=sale_line.variant_name_en,
+            sku=sale_line.sku,
+            barcode=sale_line.barcode,
+            unit=sale_line.unit,
+            unit_value=sale_line.unit_value,
+            sort_order=sale_line.sort_order,
+        )
+        return_line.full_clean()
+        return_line.save(force_insert=True)
+        balance = balances[sale_line.variant_id]
+        if condition == POSReturnLine.Condition.SALEABLE:
+            return_saleable_stock(
+                balance,
+                quantity=quantity,
+                reason=movement_reason,
+                performed_by=performed_by,
+                reference_type="pos.return",
+                reference_id=str(return_record.id),
+                audit_context=audit_context,
+            )
+        else:
+            record_damaged_return(
+                balance,
+                quantity=quantity,
+                reason=movement_reason,
+                performed_by=performed_by,
+                reference_type="pos.return",
+                reference_id=str(return_record.id),
+                audit_context=audit_context,
+            )
+        sale_line.returned_quantity += quantity
+        sale_line.refunded_syp += refund_amount
+        sale_line.full_clean()
+        sale_line.save(update_fields=("returned_quantity", "refunded_syp", "updated_at"))
+        audit_lines.append(
+            {
+                "sale_line_id": sale_line.id,
+                "variant_id": sale_line.variant_id,
+                "quantity": quantity,
+                "condition": condition,
+                "refund_amount_syp": refund_amount,
+            }
+        )
+
+    if total_refund > 0:
+        movement = POSCashMovement(
+            organization=locked_sale.organization,
+            shift=locked_shift,
+            movement_type=POSCashMovement.Type.REFUND,
+            amount_syp=total_refund,
+            reason=f"Cash refund {return_record.return_number}",
+            sale=locked_sale,
+            pos_return=return_record,
+            performed_by=performed_by,
+        )
+        movement.full_clean()
+        movement.save(force_insert=True)
+    locked_shift.cash_refunds_syp += total_refund
+    locked_shift.full_clean()
+    locked_shift.save(update_fields=("cash_refunds_syp", "updated_at"))
+
+    locked_sale.refunded_syp += total_refund
+    all_returned = all(line.returned_quantity == line.quantity for line in sale_lines)
+    locked_sale.status = (
+        POSSale.Status.REFUNDED if all_returned else POSSale.Status.PARTIALLY_REFUNDED
+    )
+    locked_sale.full_clean()
+    locked_sale.save(update_fields=("refunded_syp", "status", "updated_at"))
+    record_audit_event(
+        organization=locked_sale.organization,
+        actor=performed_by,
+        action="pos.return.created",
+        resource_type="pos.return",
+        resource_id=return_record.id,
+        new_values={
+            "return_number": return_record.return_number,
+            "sale_id": str(locked_sale.id),
+            "sale_number": locked_sale.sale_number,
+            "shift_id": str(locked_shift.id),
+            "total_refund_syp": total_refund,
+            "reason": normalized_reason,
+        },
+        metadata={"lines": audit_lines},
+        context=audit_context,
+    )
+    return return_record
 
 
 @transaction.atomic

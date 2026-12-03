@@ -930,10 +930,11 @@ def _prepared_amounts(
         (line.final_line_total_syp or Decimal("0.00") for line in line_list),
         Decimal("0.00"),
     )
+    from apps.promotions.models import OrderDiscount
     from apps.promotions.services import finalize_order_discounts
 
     line_discounts = finalize_order_discounts(order, line_list)
-    has_persisted_discounts = order.discounts.exists()
+    has_persisted_discounts = OrderDiscount.objects.filter(order=order).exists()
     if has_persisted_discounts:
         discount = min(sum(line_discounts.values(), Decimal("0.00")), subtotal)
     else:

@@ -8,6 +8,7 @@ import PaymentsRoundedIcon from '@mui/icons-material/PaymentsRounded';
 import PointOfSaleRoundedIcon from '@mui/icons-material/PointOfSaleRounded';
 import PrintRoundedIcon from '@mui/icons-material/PrintRounded';
 import RemoveRoundedIcon from '@mui/icons-material/RemoveRounded';
+import AssignmentReturnRoundedIcon from '@mui/icons-material/AssignmentReturnRounded';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import {
@@ -42,6 +43,7 @@ import {
   posApi,
   type EmployeeMembership,
   type POSProduct,
+  type POSReturn,
   type POSSale,
   type POSShift,
   type UserSession,
@@ -51,6 +53,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 
 import { addProduct, localSubtotal, removeProduct, updateQuantity, type CartItem } from '@/cart';
 import { tr, type POSLanguage } from '@/language';
+import { ReturnDialog, ReturnReceiptDialog } from '@/ReturnDialog';
 
 interface POSScreenProps {
   language: POSLanguage;
@@ -298,8 +301,10 @@ function SaleWorkspace({
   }>();
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [cashOpen, setCashOpen] = useState(false);
+  const [returnOpen, setReturnOpen] = useState(false);
   const [closeOpen, setCloseOpen] = useState(false);
   const [receipt, setReceipt] = useState<POSSale | null>(null);
+  const [returnReceipt, setReturnReceipt] = useState<POSReturn | null>(null);
 
   const focusBarcode = useCallback(() => barcodeRef.current?.focus(), []);
   useEffect(() => focusBarcode(), [focusBarcode]);
@@ -642,6 +647,10 @@ function SaleWorkspace({
             value={shift.cash_sales_syp}
           />
           <SummaryRow
+            label={tr(language, 'مرتجعات الوردية', 'Shift refunds')}
+            value={shift.cash_refunds_syp}
+          />
+          <SummaryRow
             label={tr(language, 'النقد المتوقع', 'Expected cash')}
             value={shift.expected_cash_syp}
             strong
@@ -664,6 +673,16 @@ function SaleWorkspace({
           >
             {tr(language, 'حركة صندوق', 'Cash movement')}
           </Button>
+          {membership.permission_codes.includes('pos.return') ? (
+            <Button
+              color="warning"
+              variant="outlined"
+              startIcon={<AssignmentReturnRoundedIcon />}
+              onClick={() => setReturnOpen(true)}
+            >
+              {tr(language, 'مرتجع', 'Return')}
+            </Button>
+          ) : null}
           <Button color="error" variant="text" onClick={() => setCloseOpen(true)}>
             {tr(language, 'إغلاق الوردية', 'Close shift')}
           </Button>
@@ -697,6 +716,19 @@ function SaleWorkspace({
           }}
         />
       ) : null}
+      {returnOpen ? (
+        <ReturnDialog
+          language={language}
+          organizationId={organizationId}
+          shift={shift}
+          onClose={() => setReturnOpen(false)}
+          onCompleted={(returnRecord) => {
+            setReturnOpen(false);
+            setReturnReceipt(returnRecord);
+            void invalidateShift();
+          }}
+        />
+      ) : null}
       {closeOpen ? (
         <CloseShiftDialog
           language={language}
@@ -719,6 +751,17 @@ function SaleWorkspace({
         }
         onClose={() => {
           setReceipt(null);
+          focusBarcode();
+        }}
+      />
+      <ReturnReceiptDialog
+        language={language}
+        returnRecord={returnReceipt}
+        organizationName={
+          language === 'ar' ? membership.organization.name_ar : membership.organization.name_en
+        }
+        onClose={() => {
+          setReturnReceipt(null);
           focusBarcode();
         }}
       />

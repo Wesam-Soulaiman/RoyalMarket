@@ -254,6 +254,7 @@ SPECTACULAR_SETTINGS = {
         "CouponDiscountTypeEnum": "apps.promotions.models.CouponDiscountType",
         "DiscountScopeEnum": "apps.promotions.models.DiscountScope",
         "OrderDiscountSourceEnum": "apps.promotions.models.OrderDiscount.Source",
+        "ReturnConditionEnum": "apps.orders.models.OrderReturnLine.Condition",
     },
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,

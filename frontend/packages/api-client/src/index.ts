@@ -1556,6 +1556,8 @@ export interface POSSaleLine {
   variant: string;
   quantity: string;
   returned_quantity: string;
+  remaining_returnable_quantity: string;
+  refunded_syp: string;
   original_unit_price: string;
   original_currency: 'USD' | 'SYP';
   exchange_rate_usd_to_syp: string;
@@ -1573,6 +1575,41 @@ export interface POSSaleLine {
   unit_value: string;
   sale_type: ProductSaleType;
   sort_order: number;
+}
+
+export type POSReturnCondition = 'saleable' | 'damaged';
+
+export interface POSReturnLine {
+  id: string;
+  sale_line: string;
+  variant: string;
+  quantity: string;
+  condition: POSReturnCondition;
+  unit_refund_syp: string;
+  refund_amount_syp: string;
+  product_name_ar: string;
+  product_name_en: string;
+  variant_name_ar: string;
+  variant_name_en: string;
+  sku: string;
+  barcode: string;
+  unit: ProductUnit;
+  unit_value: string;
+  sort_order: number;
+}
+
+export interface POSReturn {
+  id: string;
+  return_number: string;
+  sale: string;
+  shift: string;
+  reason: string;
+  total_refund_syp: string;
+  processed_by: string;
+  processed_by_code: string;
+  processed_by_name: string;
+  processed_at: string;
+  lines: POSReturnLine[];
 }
 
 export interface POSSale {
@@ -1596,6 +1633,7 @@ export interface POSSale {
   discount_snapshot: Array<Record<string, unknown>>;
   completed_at: string;
   lines: POSSaleLine[];
+  returns: POSReturn[];
 }
 
 export interface POSCashMovement {
@@ -1605,6 +1643,7 @@ export interface POSCashMovement {
   amount_syp: string;
   reason: string;
   sale: string | null;
+  pos_return: string | null;
   performed_by_code: string;
   created_at: string;
 }
@@ -3260,6 +3299,32 @@ export const posApi = {
   getSale: async (organizationId: string, saleId: string): Promise<POSSale> => {
     const response = await apiClient.get<POSSale>(
       organizationPath(organizationId, `pos/sales/${saleId}/`),
+    );
+    return response.data;
+  },
+  getSales: async (organizationId: string, search: string): Promise<PaginatedResponse<POSSale>> => {
+    const response = await apiClient.get<PaginatedResponse<POSSale>>(
+      organizationPath(organizationId, 'pos/sales/'),
+      { params: { search, page_size: 20 } },
+    );
+    return response.data;
+  },
+  createReturn: async (
+    organizationId: string,
+    saleId: string,
+    payload: {
+      shift_id: string;
+      reason: string;
+      lines: Array<{
+        sale_line_id: string;
+        quantity: string;
+        condition: POSReturnCondition;
+      }>;
+    },
+  ): Promise<POSReturn> => {
+    const response = await apiClient.post<POSReturn>(
+      organizationPath(organizationId, `pos/sales/${saleId}/returns/`),
+      payload,
     );
     return response.data;
   },

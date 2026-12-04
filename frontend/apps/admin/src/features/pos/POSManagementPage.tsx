@@ -1,8 +1,10 @@
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
+import DownloadOutlinedIcon from '@mui/icons-material/DownloadOutlined';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import PaidOutlinedIcon from '@mui/icons-material/PaidOutlined';
 import PointOfSaleOutlinedIcon from '@mui/icons-material/PointOfSaleOutlined';
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
+import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import StorefrontOutlinedIcon from '@mui/icons-material/StorefrontOutlined';
 import SyncAltRoundedIcon from '@mui/icons-material/SyncAltRounded';
@@ -39,14 +41,16 @@ import {
   normalizeApiError,
   posApi,
   type POSRegister,
+  type POSReportExportFormat,
   type POSReportPeriodPreset,
   type POSSale,
   type POSShift,
 } from '@royalmarket/api-client';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { useDeferredValue, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import Skeleton from 'react-loading-skeleton';
+import { toast } from 'react-toastify';
 
 import { posAppUrl } from '@/app/config';
 import { useCurrentUser } from '@/features/auth/useAuth';
@@ -56,6 +60,17 @@ import { hasPermission, resolveMembership, useOrganizationStore } from '@/store/
 const PAGE_SIZE = 20;
 
 type Section = 'overview' | 'registers' | 'shifts' | 'sales';
+
+function saveBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
 
 export default function POSManagementPage() {
   const { t, i18n } = useTranslation('pos');
@@ -182,7 +197,7 @@ export default function POSManagementPage() {
 }
 
 function OverviewSection({ organizationId, locale }: { organizationId: string; locale: string }) {
-  const { t } = useTranslation('pos');
+  const { t, i18n } = useTranslation('pos');
   const [period, setPeriod] = useState<POSReportPeriodPreset>('month');
   const [dateFrom, setDateFrom] = useState(() => localIsoDate(firstDayOfMonth()));
   const [dateTo, setDateTo] = useState(() => localIsoDate(new Date()));
@@ -197,6 +212,24 @@ function OverviewSection({ organizationId, locale }: { organizationId: string; l
     enabled: Boolean(organizationId) && validRange,
   });
   const totals = query.data?.totals;
+  const exportMutation = useMutation({
+    mutationFn: (format: POSReportExportFormat) =>
+      posApi.downloadAdminReport(organizationId, {
+        period,
+        file_format: format,
+        language: i18n.resolvedLanguage === 'en' ? 'en' : 'ar',
+        ...(period === 'custom' ? { date_from: dateFrom, date_to: dateTo } : {}),
+      }),
+    onSuccess: (blob, format) => {
+      const reportPeriod = query.data?.period;
+      const periodSuffix = reportPeriod
+        ? `${reportPeriod.date_from}-to-${reportPeriod.date_to}`
+        : localIsoDate(new Date());
+      saveBlob(blob, `royal-market-pos-report-${periodSuffix}.${format}`);
+      toast.success(t('export.success'));
+    },
+    onError: () => toast.error(t('export.error')),
+  });
 
   return (
     <Stack spacing={2.5}>
@@ -243,6 +276,31 @@ function OverviewSection({ organizationId, locale }: { organizationId: string; l
               />
             </Stack>
           ) : null}
+          <Stack direction="row" spacing={1}>
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<DownloadOutlinedIcon />}
+              disabled={!validRange || exportMutation.isPending}
+              onClick={() => exportMutation.mutate('xlsx')}
+            >
+              {exportMutation.isPending && exportMutation.variables === 'xlsx'
+                ? t('export.exporting')
+                : t('export.excel')}
+            </Button>
+            <Button
+              size="small"
+              variant="outlined"
+              color="error"
+              startIcon={<PictureAsPdfOutlinedIcon />}
+              disabled={!validRange || exportMutation.isPending}
+              onClick={() => exportMutation.mutate('pdf')}
+            >
+              {exportMutation.isPending && exportMutation.variables === 'pdf'
+                ? t('export.exporting')
+                : t('export.pdf')}
+            </Button>
+          </Stack>
         </Stack>
       </Stack>
 

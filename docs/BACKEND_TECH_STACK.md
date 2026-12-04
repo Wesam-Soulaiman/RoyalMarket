@@ -26,7 +26,7 @@
 | معالجة الصور | Pillow | التحقق من الصور وضغطها وإنشاء أحجام متعددة |
 | إشعارات Push | Firebase Admin SDK | إرسال الإشعارات إلى تطبيق الزبون |
 | Excel | openpyxl | استيراد وتصدير المنتجات والتقارير |
-| PDF | WeasyPrint | الفواتير والتقارير الداعمة للعربية وRTL |
+| PDF | ReportLab + arabic-reshaper + python-bidi + DejaVu Sans | تقارير PDF فعلية تدعم العربية وRTL داخل Docker |
 | الحاويات | Docker وDocker Compose | توحيد بيئة التطوير والتشغيل والإنتاج |
 
 ## 3. القرارات المعمارية

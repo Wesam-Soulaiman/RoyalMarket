@@ -18,6 +18,20 @@ test('administrator reviews POS reports and manages a register', async ({ browse
     await expect(page.getByRole('tab', { name: 'Overview & reports' })).toBeVisible();
     await expect(page.getByText('POS-01').first()).toBeVisible();
 
+    const [excelDownload] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Export Excel' }).click(),
+    ]);
+    expect(excelDownload.suggestedFilename()).toMatch(/pos-report-.*\.xlsx$/);
+    expect(await excelDownload.path()).not.toBeNull();
+
+    const [pdfDownload] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Export PDF' }).click(),
+    ]);
+    expect(pdfDownload.suggestedFilename()).toMatch(/pos-report-.*\.pdf$/);
+    expect(await pdfDownload.path()).not.toBeNull();
+
     await page.getByRole('tab', { name: 'Registers' }).click();
     await expect(
       page.locator('[data-testid="pos-register-card"][data-register-code="POS-01"]'),

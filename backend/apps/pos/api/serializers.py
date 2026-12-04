@@ -162,6 +162,11 @@ class POSReportQuerySerializer(serializers.Serializer[Any]):
         return attrs
 
 
+class POSReportExportQuerySerializer(POSReportQuerySerializer):
+    file_format = serializers.ChoiceField(choices=("xlsx", "pdf"))
+    language = serializers.ChoiceField(choices=("ar", "en"), default="ar")
+
+
 class POSReportPeriodSerializer(serializers.Serializer[Any]):
     preset = serializers.CharField()
     date_from = serializers.DateField()

@@ -3,6 +3,13 @@
   "subtitle": "Manage registers and monitor shifts, sales, and cash refunds from one place.",
   "openCashier": "Open cashier app",
   "currency": "SYP",
+  "export": {
+    "excel": "Export Excel",
+    "pdf": "Export PDF",
+    "exporting": "Preparing...",
+    "success": "The POS report was downloaded.",
+    "error": "The POS report could not be exported. Try a shorter period."
+  },
   "loadError": "Could not load POS data.",
   "tabs": {
     "overview": "Overview & reports",

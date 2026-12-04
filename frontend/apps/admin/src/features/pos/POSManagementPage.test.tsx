@@ -6,12 +6,14 @@ import POSManagementPage from '@/features/pos/POSManagementPage';
 
 const mocks = vi.hoisted(() => ({
   getAdminReport: vi.fn(),
+  downloadAdminReport: vi.fn(),
   permissions: ['pos.view', 'pos.manage_registers', 'pos.sell', 'reports.view_sales'],
 }));
 
 vi.mock('@royalmarket/api-client', () => ({
   posApi: {
     getAdminReport: mocks.getAdminReport,
+    downloadAdminReport: mocks.downloadAdminReport,
     getAdminRegisters: vi.fn(),
     getAdminShifts: vi.fn(),
     getAdminSales: vi.fn(),
@@ -110,5 +112,7 @@ describe('POSManagementPage', () => {
     expect(await screen.findByText('POS-01')).toBeInTheDocument();
     expect(screen.getAllByText(/110,000 currency/).length).toBeGreaterThan(0);
     expect(screen.getByText('tabs.registers')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'export.excel' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'export.pdf' })).toBeInTheDocument();
   });
 });

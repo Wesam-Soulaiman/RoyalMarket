@@ -1,6 +1,6 @@
 import json
 from decimal import Decimal
-from io import StringIO
+from io import BytesIO, StringIO
 from typing import Any
 from uuid import uuid4
 
@@ -8,6 +8,7 @@ import pytest
 from django.core.management import call_command
 from django.test import Client
 from django.urls import reverse
+from openpyxl import load_workbook  # type: ignore[import-untyped]
 
 from apps.access_control.services import assign_role, create_role
 from apps.accounts.models import EmployeeProfile, User
@@ -450,6 +451,35 @@ def test_pos_admin_manages_registers_and_reports_sales() -> None:
     assert report_response.json()["totals"]["gross_sales_syp"] == "20000.00"
     assert report_response.json()["totals"]["cash_difference_syp"] == "-1000.00"
     assert report_response.json()["by_register"][0]["sale_count"] == 1
+
+    export_url = reverse(
+        "pos-api:admin-report-export",
+        kwargs={"organization_id": store.organization.id},
+    )
+    excel_response = client.get(
+        export_url,
+        {"period": "today", "file_format": "xlsx", "language": "en"},
+    )
+    assert excel_response.status_code == 200, excel_response.content
+    assert excel_response["Content-Type"] == (
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
+    assert excel_response["Cache-Control"] == "no-store"
+    assert "pos-report" in excel_response["Content-Disposition"]
+    workbook = load_workbook(BytesIO(excel_response.content), data_only=True)
+    assert workbook.sheetnames == ["Summary", "Registers", "Sales", "Shifts"]
+    assert workbook["Sales"]["A2"].value == sale.sale_number
+    assert workbook["Sales"]["H2"].value == Decimal("20000.00")
+    assert workbook["Shifts"]["A2"].value == "POS-02"
+
+    pdf_response = client.get(
+        export_url,
+        {"period": "today", "file_format": "pdf", "language": "ar"},
+    )
+    assert pdf_response.status_code == 200
+    assert pdf_response["Content-Type"] == "application/pdf"
+    assert pdf_response.content.startswith(b"%PDF-")
+    assert len(pdf_response.content) > 5_000
     assert AuditLog.objects.filter(
         action="pos.register.created",
         resource_id=str(register.id),

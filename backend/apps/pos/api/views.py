@@ -9,10 +9,13 @@ from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Count, DecimalField, ExpressionWrapper, F, Q, QuerySet, Sum, Value
 from django.db.models.functions import Coalesce
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
+from rest_framework.exceptions import ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -35,6 +38,7 @@ from apps.pos.api.serializers import (
     POSRegisterOptionsSerializer,
     POSRegisterSerializer,
     POSRegisterWriteSerializer,
+    POSReportExportQuerySerializer,
     POSReportQuerySerializer,
     POSReportSerializer,
     POSReturnCreateSerializer,
@@ -49,6 +53,11 @@ from apps.pos.api.serializers import (
     POSShiftSerializer,
 )
 from apps.pos.models import POSRegister, POSReturn, POSSale, POSShift
+from apps.pos.report_exports import (
+    build_pos_report_pdf,
+    build_pos_report_workbook,
+    export_row_limit,
+)
 from apps.pos.services import (
     POSLineInput,
     POSReturnLineInput,
@@ -364,6 +373,114 @@ class POSAdminSaleListView(OrganizationAPIView):
         return paginator.get_paginated_response(POSSaleSerializer(page, many=True).data)
 
 
+def _admin_report_payload(
+    organization_id: UUID,
+    *,
+    preset: str,
+    date_from: date | None,
+    date_to: date | None,
+) -> tuple[dict[str, Any], datetime, datetime]:
+    start_date, end_date, start_at, end_at = _summary_period(
+        preset,
+        date_from=date_from,
+        date_to=date_to,
+    )
+    registers = POSRegister.objects.filter(organization_id=organization_id)
+    sales = POSSale.objects.filter(
+        organization_id=organization_id,
+        completed_at__gte=start_at,
+        completed_at__lt=end_at,
+    )
+    returns = POSReturn.objects.filter(
+        organization_id=organization_id,
+        processed_at__gte=start_at,
+        processed_at__lt=end_at,
+    )
+    sales_metrics = sales.aggregate(
+        sale_count=Count("id"),
+        gross_sales_syp=Coalesce(Sum("total_syp"), Value(ZERO_SYP), output_field=SYP_FIELD),
+        discounts_syp=Coalesce(Sum("discount_syp"), Value(ZERO_SYP), output_field=SYP_FIELD),
+    )
+    return_metrics = returns.aggregate(
+        refunds_syp=Coalesce(Sum("total_refund_syp"), Value(ZERO_SYP), output_field=SYP_FIELD)
+    )
+    closed_shift_metrics = POSShift.objects.filter(
+        organization_id=organization_id,
+        status=POSShift.Status.CLOSED,
+        closed_at__gte=start_at,
+        closed_at__lt=end_at,
+    ).aggregate(
+        closed_shift_count=Count("id"),
+        cash_difference_syp=Coalesce(
+            Sum("difference_syp"), Value(ZERO_SYP), output_field=SYP_FIELD
+        ),
+    )
+    gross_sales = Decimal(sales_metrics["gross_sales_syp"])
+    refunds = Decimal(return_metrics["refunds_syp"])
+    sale_count = int(sales_metrics["sale_count"])
+
+    sales_by_register = {
+        row["register_id"]: row
+        for row in sales.values("register_id").annotate(
+            sale_count=Count("id"),
+            gross_sales_syp=Coalesce(Sum("total_syp"), Value(ZERO_SYP), output_field=SYP_FIELD),
+        )
+    }
+    refunds_by_register = {
+        row["sale__register_id"]: Decimal(row["refunds_syp"])
+        for row in returns.values("sale__register_id").annotate(
+            refunds_syp=Coalesce(Sum("total_refund_syp"), Value(ZERO_SYP), output_field=SYP_FIELD)
+        )
+    }
+    by_register: list[dict[str, Any]] = []
+    for register in registers.order_by("code", "id"):
+        row = sales_by_register.get(register.id, {})
+        register_gross = Decimal(row.get("gross_sales_syp", ZERO_SYP))
+        register_refunds = refunds_by_register.get(register.id, ZERO_SYP)
+        by_register.append(
+            {
+                "register_id": register.id,
+                "code": register.code,
+                "name_ar": register.name_ar,
+                "name_en": register.name_en,
+                "sale_count": int(row.get("sale_count", 0)),
+                "gross_sales_syp": register_gross,
+                "refunds_syp": register_refunds,
+                "net_sales_syp": register_gross - register_refunds,
+            }
+        )
+
+    payload = {
+        "period": {
+            "preset": preset,
+            "date_from": start_date,
+            "date_to": end_date,
+            "timezone": settings.TIME_ZONE,
+        },
+        "totals": {
+            "register_count": registers.count(),
+            "active_register_count": registers.filter(is_active=True).count(),
+            "open_shift_count": POSShift.objects.filter(
+                organization_id=organization_id,
+                status=POSShift.Status.OPEN,
+            ).count(),
+            "closed_shift_count": closed_shift_metrics["closed_shift_count"],
+            "sale_count": sale_count,
+            "gross_sales_syp": gross_sales,
+            "discounts_syp": sales_metrics["discounts_syp"],
+            "refunds_syp": refunds,
+            "net_sales_syp": gross_sales - refunds,
+            "average_sale_syp": (
+                (gross_sales / sale_count).quantize(Decimal("0.01")) if sale_count else ZERO_SYP
+            ),
+            "cash_difference_syp": closed_shift_metrics["cash_difference_syp"],
+        },
+        "by_register": by_register,
+        "generated_at": timezone.now(),
+    }
+    return payload, start_at, end_at
+
+
 class POSAdminReportView(OrganizationAPIView):
     required_permissions = {"GET": "reports.view_sales"}
 
@@ -375,108 +492,87 @@ class POSAdminReportView(OrganizationAPIView):
         query = POSReportQuerySerializer(data=request.query_params)
         query.is_valid(raise_exception=True)
         data = cast(dict[str, Any], query.validated_data)
-        preset = cast(str, data["period"])
-        start_date, end_date, start_at, end_at = _summary_period(
-            preset,
+        payload, _, _ = _admin_report_payload(
+            organization_id,
+            preset=cast(str, data["period"]),
             date_from=cast(date | None, data.get("date_from")),
             date_to=cast(date | None, data.get("date_to")),
         )
-        registers = POSRegister.objects.filter(organization_id=organization_id)
-        sales = POSSale.objects.filter(
-            organization_id=organization_id,
+        return Response(POSReportSerializer(payload).data)
+
+
+class POSAdminReportExportView(OrganizationAPIView):
+    required_permissions = {"GET": "reports.view_sales"}
+
+    @extend_schema(
+        parameters=[POSReportExportQuerySerializer],
+        responses={
+            (
+                status.HTTP_200_OK,
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            ): OpenApiTypes.BINARY,
+            (status.HTTP_200_OK, "application/pdf"): OpenApiTypes.BINARY,
+        },
+    )
+    def get(self, request: Request, organization_id: UUID) -> HttpResponse:
+        query = POSReportExportQuerySerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        data = cast(dict[str, Any], query.validated_data)
+        file_format = cast(str, data["file_format"])
+        language = cast(str, data["language"])
+        payload, start_at, end_at = _admin_report_payload(
+            organization_id,
+            preset=cast(str, data["period"]),
+            date_from=cast(date | None, data.get("date_from")),
+            date_to=cast(date | None, data.get("date_to")),
+        )
+        sales = _sale_queryset(organization_id).filter(
             completed_at__gte=start_at,
             completed_at__lt=end_at,
         )
-        returns = POSReturn.objects.filter(
-            organization_id=organization_id,
-            processed_at__gte=start_at,
-            processed_at__lt=end_at,
+        shifts = _shift_queryset(organization_id).filter(
+            opened_at__gte=start_at,
+            opened_at__lt=end_at,
         )
-        sales_metrics = sales.aggregate(
-            sale_count=Count("id"),
-            gross_sales_syp=Coalesce(Sum("total_syp"), Value(ZERO_SYP), output_field=SYP_FIELD),
-            discounts_syp=Coalesce(Sum("discount_syp"), Value(ZERO_SYP), output_field=SYP_FIELD),
-        )
-        return_metrics = returns.aggregate(
-            refunds_syp=Coalesce(Sum("total_refund_syp"), Value(ZERO_SYP), output_field=SYP_FIELD)
-        )
-        closed_shift_metrics = POSShift.objects.filter(
-            organization_id=organization_id,
-            status=POSShift.Status.CLOSED,
-            closed_at__gte=start_at,
-            closed_at__lt=end_at,
-        ).aggregate(
-            closed_shift_count=Count("id"),
-            cash_difference_syp=Coalesce(
-                Sum("difference_syp"), Value(ZERO_SYP), output_field=SYP_FIELD
-            ),
-        )
-        gross_sales = Decimal(sales_metrics["gross_sales_syp"])
-        refunds = Decimal(return_metrics["refunds_syp"])
-        sale_count = int(sales_metrics["sale_count"])
-
-        sales_by_register = {
-            row["register_id"]: row
-            for row in sales.values("register_id").annotate(
-                sale_count=Count("id"),
-                gross_sales_syp=Coalesce(Sum("total_syp"), Value(ZERO_SYP), output_field=SYP_FIELD),
-            )
-        }
-        refunds_by_register = {
-            row["sale__register_id"]: Decimal(row["refunds_syp"])
-            for row in returns.values("sale__register_id").annotate(
-                refunds_syp=Coalesce(
-                    Sum("total_refund_syp"), Value(ZERO_SYP), output_field=SYP_FIELD
-                )
-            )
-        }
-        by_register: list[dict[str, Any]] = []
-        for register in registers.order_by("code", "id"):
-            row = sales_by_register.get(register.id, {})
-            register_gross = Decimal(row.get("gross_sales_syp", ZERO_SYP))
-            register_refunds = refunds_by_register.get(register.id, ZERO_SYP)
-            by_register.append(
+        limit = export_row_limit(file_format)
+        sale_count = sales.count()
+        shift_count = shifts.count()
+        if sale_count > limit or shift_count > limit:
+            raise ValidationError(
                 {
-                    "register_id": register.id,
-                    "code": register.code,
-                    "name_ar": register.name_ar,
-                    "name_en": register.name_en,
-                    "sale_count": int(row.get("sale_count", 0)),
-                    "gross_sales_syp": register_gross,
-                    "refunds_syp": register_refunds,
-                    "net_sales_syp": register_gross - register_refunds,
+                    "date_to": (
+                        f"The selected period contains too many rows to export as {file_format}. "
+                        f"Narrow the period to at most {limit} sales and {limit} shifts."
+                    )
                 }
             )
 
-        payload = {
-            "period": {
-                "preset": preset,
-                "date_from": start_date,
-                "date_to": end_date,
-                "timezone": settings.TIME_ZONE,
-            },
-            "totals": {
-                "register_count": registers.count(),
-                "active_register_count": registers.filter(is_active=True).count(),
-                "open_shift_count": POSShift.objects.filter(
-                    organization_id=organization_id,
-                    status=POSShift.Status.OPEN,
-                ).count(),
-                "closed_shift_count": closed_shift_metrics["closed_shift_count"],
-                "sale_count": sale_count,
-                "gross_sales_syp": gross_sales,
-                "discounts_syp": sales_metrics["discounts_syp"],
-                "refunds_syp": refunds,
-                "net_sales_syp": gross_sales - refunds,
-                "average_sale_syp": (
-                    (gross_sales / sale_count).quantize(Decimal("0.01")) if sale_count else ZERO_SYP
-                ),
-                "cash_difference_syp": closed_shift_metrics["cash_difference_syp"],
-            },
-            "by_register": by_register,
-            "generated_at": timezone.now(),
-        }
-        return Response(POSReportSerializer(payload).data)
+        if file_format == "pdf":
+            content = build_pos_report_pdf(
+                organization=self.organization,
+                report=payload,
+                sales=sales,
+                shifts=shifts,
+                language=language,
+            )
+            content_type = "application/pdf"
+        else:
+            content = build_pos_report_workbook(
+                organization=self.organization,
+                report=payload,
+                sales=sales,
+                shifts=shifts,
+                language=language,
+            )
+            content_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+        start_date = payload["period"]["date_from"]
+        end_date = payload["period"]["date_to"]
+        filename = f"{self.organization.slug}-pos-report-{start_date}-to-{end_date}.{file_format}"
+        response = HttpResponse(content, content_type=content_type)
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+        response["Cache-Control"] = "no-store"
+        return response
 
 
 class POSRegisterListView(OrganizationAPIView):

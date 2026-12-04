@@ -1523,6 +1523,15 @@ export interface POSAdminListParams {
 }
 
 export type POSReportPeriodPreset = 'today' | 'week' | 'month' | 'custom';
+export type POSReportExportFormat = 'xlsx' | 'pdf';
+
+export interface POSReportExportParams {
+  period: POSReportPeriodPreset;
+  file_format: POSReportExportFormat;
+  language: 'ar' | 'en';
+  date_from?: string;
+  date_to?: string;
+}
 
 export interface POSReport {
   period: {
@@ -3337,6 +3346,16 @@ export const posApi = {
     const response = await apiClient.get<POSReport>(
       organizationPath(organizationId, 'pos/admin/report/'),
       { params },
+    );
+    return response.data;
+  },
+  downloadAdminReport: async (
+    organizationId: string,
+    params: POSReportExportParams,
+  ): Promise<Blob> => {
+    const response = await apiClient.get<Blob>(
+      organizationPath(organizationId, 'pos/admin/report/export/'),
+      { params, responseType: 'blob' },
     );
     return response.data;
   },

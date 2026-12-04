@@ -75,6 +75,63 @@ docker compose -p royalmarket-tests -f compose.yaml -f compose.test.yaml run --r
 docker compose -p royalmarket-tests -f compose.yaml -f compose.test.yaml down --volumes
 ```
 
-## Remaining deployment layer
+## 5. Configure DNS and firewall
 
-The public reverse proxy, real domains and automatic HTTPS are the next production step. The application containers currently expose ports only to the internal Docker network by design.
+Create DNS `A` records pointing the three host names to the production server public IPv4 address. Add `AAAA` records only when IPv6 is configured on the server.
+
+```text
+shop.example.com   -> production server
+admin.example.com  -> production server
+pos.example.com    -> production server
+```
+
+Set the same host names in `.env.production` without a protocol, port or path. Allow inbound TCP ports `80` and `443`; UDP `443` enables HTTP/3. PostgreSQL, Redis and Django remain available only inside the Docker network.
+
+## 6. Automatic HTTPS and routing
+
+The production override runs the official `caddy:2.11.9-alpine` image. Caddy redirects HTTP to HTTPS, obtains and renews public certificates automatically, and persists its certificate state in `caddy_data`. Do not delete that volume during normal deployments.
+
+Routing is host-based:
+
+```text
+STOREFRONT_DOMAIN -> customer React application
+ADMIN_DOMAIN      -> admin and delivery React application
+POS_DOMAIN        -> POS React application
+```
+
+On all three domains, `/api/` and `/health/` go directly to Django. On the admin domain, `/ws/` goes directly to Django Channels. This preserves the original HTTPS scheme and supports WebSocket upgrades without another proxy hop.
+
+Caddy adds HSTS, MIME sniffing protection, frame protection and a strict referrer policy. Access logs are JSON on stdout. All production containers use Docker log rotation with five files of at most 10 MB each.
+
+## 7. Build and launch
+
+Run these commands from the repository root after completing `.env.production` and DNS:
+
+```powershell
+docker compose --env-file .env.production -f compose.yaml -f compose.prod.yaml config --quiet
+docker compose --env-file .env.production -f compose.yaml -f compose.prod.yaml build
+docker compose --env-file .env.production -f compose.yaml -f compose.prod.yaml up -d
+```
+
+The one-shot `migrate` container applies migrations first. Backend, the frontends and Caddy start only after their dependencies are healthy. Caddy is the only service that publishes public ports.
+
+## 8. Verify the deployment
+
+```powershell
+curl.exe -I https://shop.example.com/
+curl.exe -I https://admin.example.com/
+curl.exe -I https://pos.example.com/
+curl.exe https://shop.example.com/health/ready/
+docker compose --env-file .env.production -f compose.yaml -f compose.prod.yaml ps
+docker compose --env-file .env.production -f compose.yaml -f compose.prod.yaml logs --tail 100 proxy backend worker
+```
+
+Expected results:
+
+- all three public applications return `200` over HTTPS;
+- HTTP requests redirect to HTTPS;
+- `/health/ready/` reports both database and Redis as healthy;
+- the browser receives a valid public certificate;
+- no database or Redis port is reachable from outside the server.
+
+Do not repeatedly start the production configuration with public domain names before DNS points to the server. Certificate authorities enforce issuance rate limits.

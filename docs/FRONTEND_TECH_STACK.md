@@ -61,7 +61,7 @@ Material UI
 | سطح المكتب للكاشير | Tauri عند الحاجة                      | الوصول المباشر إلى أجهزة الكاشير          |
 | الاختبارات         | Vitest + Testing Library + Playwright | اختبارات الوحدة والتكامل والنظام          |
 | التنسيق والجودة    | ESLint + Prettier                     | توحيد الكود واكتشاف الأخطاء               |
-| التشغيل            | Docker + Nginx                        | التطوير والبناء وتقديم ملفات الإنتاج      |
+| التشغيل            | Docker + Caddy + Nginx                | الحاويات وHTTPS العام وتقديم ملفات الإنتاج |
 
 ## 4. تطبيقات الواجهة
 
@@ -678,13 +678,12 @@ Node LTS image
 → نسخ dist إلى Nginx image
 ```
 
-يقدم Nginx التطبيقات عبر المسارات:
+يقدم Nginx كل تطبيق داخل حاويته، ويوجه Caddy الدومينات العامة إليها:
 
 ```text
-/          تطبيق الزبون
-/admin/    لوحة الإدارة
-/pos/      الكاشير Web
-/driver/   واجهة السائق
+shop.example.com     تطبيق الزبون
+admin.example.com    لوحة الإدارة وواجهة موظف التوصيل
+pos.example.com      الكاشير Web
 ```
 
 يجب إعداد `try_files` لكل SPA حتى تعمل مسارات React Router بعد تحديث الصفحة مباشرة.
@@ -776,7 +775,7 @@ Firebase Web SDK
 vite-plugin-pwa
 WebSocket
 Vitest + Playwright
-Docker + Nginx
+Docker + Caddy + Nginx
 ```
 
 يوحد هذا الاختيار خبرة المشروع السابق عبر الواجهات الأربع، مع إبقاء قواعد الأعمال والبيانات الحساسة في Django، وتوفير أساس قابل للتوسع إلى فروع ومؤسسات متعددة مستقبلًا.

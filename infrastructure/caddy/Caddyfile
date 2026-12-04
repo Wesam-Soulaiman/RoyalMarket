@@ -1,0 +1,71 @@
+{
+	email {$TLS_EMAIL}
+}
+
+(common) {
+	encode zstd gzip
+
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}
+
+{$STOREFRONT_DOMAIN} {
+	import common
+
+	handle /healthz {
+		respond "ok" 200
+	}
+
+	@backend path /api /api/* /health /health/*
+	handle @backend {
+		reverse_proxy backend:8000
+	}
+
+	handle {
+		reverse_proxy customer:80
+	}
+}
+
+{$ADMIN_DOMAIN} {
+	import common
+
+	handle /healthz {
+		respond "ok" 200
+	}
+
+	@backend path /api /api/* /health /health/* /ws /ws/*
+	handle @backend {
+		reverse_proxy backend:8000
+	}
+
+	handle {
+		reverse_proxy admin:80
+	}
+}
+
+{$POS_DOMAIN} {
+	import common
+
+	handle /healthz {
+		respond "ok" 200
+	}
+
+	@backend path /api /api/* /health /health/*
+	handle @backend {
+		reverse_proxy backend:8000
+	}
+
+	handle {
+		reverse_proxy pos:80
+	}
+}

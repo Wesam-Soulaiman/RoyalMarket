@@ -47,7 +47,8 @@
 
 - Docker
 - Docker Compose
-- Nginx
+- Caddy 2.11.9 للـ Reverse Proxy العام وHTTPS التلقائي
+- Nginx لتقديم تطبيقات React الثابتة داخل الحاويات
 - Silo محليًا بواجهة S3/MinIO-compatible، مع دعم أي S3-compatible storage في الإنتاج
 - Firebase Cloud Messaging
 

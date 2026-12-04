@@ -20,7 +20,8 @@
 | المهام المجدولة | Celery Beat | التنبيهات والفحوصات والتقارير الدورية |
 | التحديث الفوري | Django Channels | WebSocket للطلبات والتنبيهات الفورية |
 | ASGI Server | Uvicorn | تشغيل Django وWebSocket في الإنتاج |
-| Reverse Proxy | Nginx | HTTPS، توجيه الطلبات وتقديم ملفات الواجهات |
+| Reverse Proxy العام | Caddy 2.11.9 | HTTPS التلقائي، توجيه الدومينات وطلبات API وWebSocket |
+| Web Server للواجهات | Nginx | تقديم ملفات React الثابتة وملفات الصور المحلية داخل الحاويات |
 | توثيق API | drf-spectacular | OpenAPI وSwagger وReDoc |
 | تخزين الملفات | S3-compatible storage | صور المنتجات، الفواتير وملفات الاستيراد |
 | معالجة الصور | Pillow | التحقق من الصور وضغطها وإنشاء أحجام متعددة |
@@ -517,16 +518,19 @@ compose.prod.yaml
 - Health check endpoint.
 - عدم نسخ `.env` أو الأسرار إلى Image.
 
-### 13.4 توجيه Nginx
+### 13.4 توجيه Caddy وNginx
 
 ```text
-/api/       → Django REST API
-/ws/        → Uvicorn/Django Channels
-/admin/     → تطبيق لوحة الإدارة
-/pos/       → تطبيق الكاشير Web
-/driver/    → تطبيق السائق
-/           → تطبيق الزبون
+shop.example.com          → Customer Nginx
+shop.example.com/api/     → Django REST API
+admin.example.com         → Admin Nginx
+admin.example.com/api/    → Django REST API
+admin.example.com/ws/     → Uvicorn/Django Channels
+pos.example.com           → POS Nginx
+pos.example.com/api/      → Django REST API
 ```
+
+يستقبل Caddy المنافذ العامة `80` و`443` فقط، ويصدر شهادات TLS ويجددها تلقائيًا. لا تعرض خدمات Django وPostgreSQL وRedis أي منفذ عام في الإنتاج. يقدم Nginx الموجود داخل كل تطبيق React ملفات SPA، بينما يرسل Caddy مسارات API وWebSocket مباشرة إلى Backend لتجنب فقد معلومات HTTPS بين أكثر من Proxy.
 
 يعمل تطبيق Tauri، إن اعتمد للكاشير، مباشرة على Windows للوصول إلى قارئ الباركود والطابعة؛ لا يشغل داخل Docker.
 
@@ -608,6 +612,7 @@ Uvicorn
 Firebase Admin SDK
 S3-compatible storage
 Docker Compose
+Caddy 2.11.9
 Nginx
 ```
 

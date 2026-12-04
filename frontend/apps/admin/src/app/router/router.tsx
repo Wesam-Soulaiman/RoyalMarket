@@ -28,6 +28,7 @@ const RolesPage = lazy(() => import('@/features/access/RolesPage'));
 const AuditPage = lazy(() => import('@/features/audit/AuditPage'));
 const PromotionsPage = lazy(() => import('@/features/marketing/PromotionsPage'));
 const BannersPage = lazy(() => import('@/features/marketing/BannersPage'));
+const POSManagementPage = lazy(() => import('@/features/pos/POSManagementPage'));
 const OtpPasswordPage = lazy(() => import('@/features/auth/OtpPasswordPage'));
 const NotFoundPage = lazy(() => import('@/features/shared/NotFoundPage'));
 
@@ -121,6 +122,15 @@ export const router = createBrowserRouter([
                   {
                     path: '/delivery',
                     element: lazyPage(<DeliveryPage />),
+                  },
+                ],
+              },
+              {
+                element: <RequireAnyPermission codes={['pos.view', 'reports.view_sales']} />,
+                children: [
+                  {
+                    path: '/sales/pos',
+                    element: lazyPage(<POSManagementPage />),
                   },
                 ],
               },

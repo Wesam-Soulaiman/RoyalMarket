@@ -1,6 +1,12 @@
 from django.urls import path
 
 from apps.pos.api.views import (
+    POSAdminRegisterDetailView,
+    POSAdminRegisterListCreateView,
+    POSAdminRegisterOptionsView,
+    POSAdminReportView,
+    POSAdminSaleListView,
+    POSAdminShiftListView,
     POSCashMovementCreateView,
     POSCurrentShiftView,
     POSProductListView,
@@ -16,6 +22,24 @@ from apps.pos.api.views import (
 app_name = "pos-api"
 
 urlpatterns = [
+    path(
+        "admin/registers/",
+        POSAdminRegisterListCreateView.as_view(),
+        name="admin-register-list-create",
+    ),
+    path(
+        "admin/registers/<uuid:register_id>/",
+        POSAdminRegisterDetailView.as_view(),
+        name="admin-register-detail",
+    ),
+    path(
+        "admin/register-options/",
+        POSAdminRegisterOptionsView.as_view(),
+        name="admin-register-options",
+    ),
+    path("admin/shifts/", POSAdminShiftListView.as_view(), name="admin-shift-list"),
+    path("admin/sales/", POSAdminSaleListView.as_view(), name="admin-sale-list"),
+    path("admin/report/", POSAdminReportView.as_view(), name="admin-report"),
     path("registers/", POSRegisterListView.as_view(), name="register-list"),
     path("shifts/current/", POSCurrentShiftView.as_view(), name="current-shift"),
     path("shifts/open/", POSShiftOpenView.as_view(), name="shift-open"),

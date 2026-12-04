@@ -141,6 +141,13 @@ const navItems: NavItem[] = [
     section: 'sales',
   },
   {
+    labelKey: 'cashierManagement',
+    path: '/sales/pos',
+    icon: ReceiptLongOutlinedIcon,
+    anyPermissions: ['pos.view', 'reports.view_sales'],
+    section: 'sales',
+  },
+  {
     labelKey: 'delivery',
     path: '/delivery',
     icon: LocalShippingOutlinedIcon,

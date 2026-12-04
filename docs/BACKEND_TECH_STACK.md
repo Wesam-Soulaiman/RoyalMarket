@@ -333,6 +333,8 @@ orders.cancel
 orders.refund
 pos.open_shift
 pos.close_shift
+pos.view
+pos.manage_registers
 reports.view_profit
 roles.manage
 employees.assign_roles

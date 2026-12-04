@@ -1,0 +1,101 @@
+{
+  "title": "POS management",
+  "subtitle": "Manage registers and monitor shifts, sales, and cash refunds from one place.",
+  "openCashier": "Open cashier app",
+  "currency": "SYP",
+  "loadError": "Could not load POS data.",
+  "tabs": {
+    "overview": "Overview & reports",
+    "registers": "Registers",
+    "shifts": "Shifts",
+    "sales": "Sales"
+  },
+  "period": {
+    "today": "Today",
+    "week": "This week",
+    "month": "This month",
+    "custom": "Custom period",
+    "from": "From",
+    "to": "To"
+  },
+  "overview": {
+    "title": "POS performance",
+    "subtitle": "Metrics are calculated from completed POS sales and refunds in the selected period.",
+    "byRegister": "Performance by register",
+    "byRegisterHint": "Compare sales, refunds, and net revenue for each register.",
+    "cashDifference": "Cash variance: {{value}}",
+    "noRegisters": "No registers are available."
+  },
+  "metrics": {
+    "netSales": "Net POS sales",
+    "grossHint": "Gross before refunds: {{value}}",
+    "salesCount": "Sales count",
+    "averageHint": "Average receipt: {{value}}",
+    "refunds": "Cash refunds",
+    "discountHint": "Discounts: {{value}}",
+    "openShifts": "Open shifts now",
+    "registerHint": "{{active}} active of {{total}} registers"
+  },
+  "table": {
+    "register": "Register",
+    "salesCount": "Sales",
+    "grossSales": "Gross sales",
+    "refunds": "Refunds",
+    "netSales": "Net sales"
+  },
+  "registers": {
+    "add": "Add register",
+    "search": "Search by register code or name...",
+    "warehouse": "Warehouse",
+    "readOnly": "You can view registers, but editing requires the manage POS registers permission.",
+    "empty": "No matching registers."
+  },
+  "registerForm": {
+    "createTitle": "Add POS register",
+    "editTitle": "Edit POS register",
+    "code": "Register code",
+    "codeHint": "For example POS-02. This identifies the workstation in the store.",
+    "nameAr": "Arabic name",
+    "nameEn": "English name",
+    "branch": "Branch",
+    "warehouse": "Linked warehouse",
+    "active": "Register is active and can open a shift",
+    "inactiveHint": "This register will not be available for new shifts. An open shift must be closed before it can be disabled.",
+    "optionsError": "Could not load branches and warehouses.",
+    "createSuccess": "POS register created.",
+    "updateSuccess": "POS register updated.",
+    "saveError": "Could not save the POS register."
+  },
+  "shifts": {
+    "empty": "No shifts match the filters.",
+    "expectedCash": "Expected cash",
+    "openedAt": "Opened at"
+  },
+  "sales": {
+    "empty": "No matching POS sales.",
+    "total": "Total",
+    "refunded": "Refunded",
+    "lines": "Items"
+  },
+  "filters": {
+    "search": "Search by receipt, cashier, or register...",
+    "status": "Status"
+  },
+  "status": {
+    "all": "All statuses",
+    "active": "Active",
+    "inactive": "Inactive",
+    "open": "Open",
+    "closed": "Closed",
+    "completed": "Completed",
+    "partially_refunded": "Partially refunded",
+    "refunded": "Fully refunded"
+  },
+  "actions": {
+    "save": "Save",
+    "saving": "Saving...",
+    "cancel": "Cancel",
+    "edit": "Edit",
+    "retry": "Try again"
+  }
+}

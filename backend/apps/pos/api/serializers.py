@@ -38,6 +38,28 @@ class POSRegisterSerializer(serializers.ModelSerializer[POSRegister]):
         read_only_fields = fields
 
 
+class POSRegisterWriteSerializer(serializers.Serializer[Any]):
+    code = serializers.CharField(max_length=50, trim_whitespace=True)
+    name_ar = serializers.CharField(max_length=150, trim_whitespace=True)
+    name_en = serializers.CharField(max_length=150, trim_whitespace=True)
+    branch_id = serializers.UUIDField()
+    warehouse_id = serializers.UUIDField()
+    is_active = serializers.BooleanField(default=True)
+
+
+class POSRegisterOptionSerializer(serializers.Serializer[Any]):
+    id = serializers.UUIDField()
+    code = serializers.CharField()
+    name_ar = serializers.CharField()
+    name_en = serializers.CharField()
+    branch_id = serializers.UUIDField(required=False)
+
+
+class POSRegisterOptionsSerializer(serializers.Serializer[Any]):
+    branches = POSRegisterOptionSerializer(many=True)
+    warehouses = POSRegisterOptionSerializer(many=True)
+
+
 class POSShiftSerializer(serializers.ModelSerializer[POSShift]):
     register_code = serializers.CharField(source="register.code", read_only=True)
     register_name_ar = serializers.CharField(source="register.name_ar", read_only=True)
@@ -75,6 +97,108 @@ class POSShiftSerializer(serializers.ModelSerializer[POSShift]):
             "closed_at",
         )
         read_only_fields = fields
+
+
+class POSAdminListQuerySerializer(serializers.Serializer[Any]):
+    page = serializers.IntegerField(required=False, min_value=1)
+    page_size = serializers.IntegerField(required=False, min_value=1, max_value=100)
+    search = serializers.CharField(required=False, allow_blank=True, max_length=150)
+    date_from = serializers.DateField(required=False)
+    date_to = serializers.DateField(required=False)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        date_from = attrs.get("date_from")
+        date_to = attrs.get("date_to")
+        if date_from is not None and date_to is not None:
+            if date_from > date_to:
+                raise serializers.ValidationError(
+                    {"date_to": "date_to must be on or after date_from."}
+                )
+            if (date_to - date_from).days > 366:
+                raise serializers.ValidationError(
+                    {"date_to": "The reporting period cannot exceed 367 days."}
+                )
+        return attrs
+
+
+class POSShiftListQuerySerializer(POSAdminListQuerySerializer):
+    status = serializers.ChoiceField(
+        choices=(POSShift.Status.OPEN, POSShift.Status.CLOSED),
+        required=False,
+    )
+    register_id = serializers.UUIDField(required=False)
+
+
+class POSSaleListQuerySerializer(POSAdminListQuerySerializer):
+    status = serializers.ChoiceField(choices=POSSale.Status.choices, required=False)
+    register_id = serializers.UUIDField(required=False)
+
+
+class POSReportQuerySerializer(serializers.Serializer[Any]):
+    period = serializers.ChoiceField(
+        choices=("today", "week", "month", "custom"),
+        default="month",
+    )
+    date_from = serializers.DateField(required=False)
+    date_to = serializers.DateField(required=False)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        period = attrs["period"]
+        date_from = attrs.get("date_from")
+        date_to = attrs.get("date_to")
+        if period == "custom" and (date_from is None or date_to is None):
+            raise serializers.ValidationError(
+                {"date_from": "Both date_from and date_to are required for a custom period."}
+            )
+        if date_from is not None and date_to is not None:
+            if date_from > date_to:
+                raise serializers.ValidationError(
+                    {"date_to": "date_to must be on or after date_from."}
+                )
+            if (date_to - date_from).days > 366:
+                raise serializers.ValidationError(
+                    {"date_to": "The reporting period cannot exceed 367 days."}
+                )
+        return attrs
+
+
+class POSReportPeriodSerializer(serializers.Serializer[Any]):
+    preset = serializers.CharField()
+    date_from = serializers.DateField()
+    date_to = serializers.DateField()
+    timezone = serializers.CharField()
+
+
+class POSReportTotalsSerializer(serializers.Serializer[Any]):
+    register_count = serializers.IntegerField()
+    active_register_count = serializers.IntegerField()
+    open_shift_count = serializers.IntegerField()
+    closed_shift_count = serializers.IntegerField()
+    sale_count = serializers.IntegerField()
+    gross_sales_syp = serializers.DecimalField(max_digits=24, decimal_places=2)
+    discounts_syp = serializers.DecimalField(max_digits=24, decimal_places=2)
+    refunds_syp = serializers.DecimalField(max_digits=24, decimal_places=2)
+    net_sales_syp = serializers.DecimalField(max_digits=24, decimal_places=2)
+    average_sale_syp = serializers.DecimalField(max_digits=24, decimal_places=2)
+    cash_difference_syp = serializers.DecimalField(max_digits=24, decimal_places=2)
+
+
+class POSRegisterReportSerializer(serializers.Serializer[Any]):
+    register_id = serializers.UUIDField()
+    code = serializers.CharField()
+    name_ar = serializers.CharField()
+    name_en = serializers.CharField()
+    sale_count = serializers.IntegerField()
+    gross_sales_syp = serializers.DecimalField(max_digits=24, decimal_places=2)
+    refunds_syp = serializers.DecimalField(max_digits=24, decimal_places=2)
+    net_sales_syp = serializers.DecimalField(max_digits=24, decimal_places=2)
+
+
+class POSReportSerializer(serializers.Serializer[Any]):
+    period = POSReportPeriodSerializer()
+    totals = POSReportTotalsSerializer()
+    by_register = POSRegisterReportSerializer(many=True)
+    generated_at = serializers.DateTimeField()
 
 
 class POSShiftOpenSerializer(serializers.Serializer[Any]):

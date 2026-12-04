@@ -29,6 +29,7 @@ void i18n
       'dashboard',
       'promotions',
       'banners',
+      'pos',
     ],
     load: 'languageOnly',
     interpolation: { escapeValue: false },

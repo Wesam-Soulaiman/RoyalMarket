@@ -358,3 +358,126 @@ def test_seed_pos_is_idempotent() -> None:
     call_command("seed_pos", organization_slug=store.organization.slug, stdout=StringIO())
 
     assert POSRegister.objects.filter(organization=store.organization, code="POS-01").count() == 1
+
+
+@pytest.mark.django_db
+def test_pos_admin_manages_registers_and_reports_sales() -> None:
+    call_command("seed_permissions", stdout=StringIO())
+    store = _store("pos-admin-store")
+    manager = _employee(store)
+    role = create_role(
+        organization=store.organization,
+        name_ar="مشرف الكاشير",
+        name_en="POS supervisor",
+        permission_codes=("pos.view", "pos.manage_registers", "reports.view_sales"),
+    )
+    assign_role(employee=manager, role=role)
+    variant = _variant(store)
+    balance = InventoryBalance.objects.get(warehouse=store.warehouse, variant=variant)
+    set_opening_balance(balance, quantity="10", reason="Opening stock", performed_by=manager)
+    set_active_exchange_rate(organization=store.organization, usd_to_syp="15000")
+    client = Client()
+    client.force_login(manager.user)
+
+    options_url = reverse(
+        "pos-api:admin-register-options",
+        kwargs={"organization_id": store.organization.id},
+    )
+    options_response = client.get(options_url)
+    assert options_response.status_code == 200
+    assert options_response.json()["branches"][0]["id"] == str(store.branch.id)
+
+    registers_url = reverse(
+        "pos-api:admin-register-list-create",
+        kwargs={"organization_id": store.organization.id},
+    )
+    create_response = _json_request(
+        client,
+        "post",
+        registers_url,
+        {
+            "code": " pos-02 ",
+            "name_ar": "الكاشير الثاني",
+            "name_en": "Second register",
+            "branch_id": str(store.branch.id),
+            "warehouse_id": str(store.warehouse.id),
+            "is_active": True,
+        },
+    )
+    assert create_response.status_code == 201
+    assert create_response.json()["code"] == "POS-02"
+    register = POSRegister.objects.get(id=create_response.json()["id"])
+
+    shift = open_pos_shift(register, cashier=manager, opening_cash_syp="50000")
+    sale = create_pos_sale(
+        organization=store.organization,
+        shift=shift,
+        cashier=manager,
+        lines=(POSLineInput(variant_id=variant.id, quantity=Decimal("2.000")),),
+        amount_tendered_syp="25000",
+        idempotency_key=uuid4(),
+    )
+    close_pos_shift(
+        shift,
+        actual_cash_syp="69000",
+        closing_note="Counted by supervisor",
+        performed_by=manager,
+    )
+
+    shifts_url = reverse(
+        "pos-api:admin-shift-list",
+        kwargs={"organization_id": store.organization.id},
+    )
+    shifts_response = client.get(shifts_url, {"status": "closed"})
+    assert shifts_response.status_code == 200
+    assert shifts_response.json()["results"][0]["id"] == str(shift.id)
+
+    sales_url = reverse(
+        "pos-api:admin-sale-list",
+        kwargs={"organization_id": store.organization.id},
+    )
+    sales_response = client.get(sales_url, {"search": sale.sale_number})
+    assert sales_response.status_code == 200
+    assert sales_response.json()["results"][0]["id"] == str(sale.id)
+
+    report_url = reverse(
+        "pos-api:admin-report",
+        kwargs={"organization_id": store.organization.id},
+    )
+    report_response = client.get(report_url, {"period": "today"})
+    assert report_response.status_code == 200
+    assert report_response.json()["totals"]["sale_count"] == 1
+    assert report_response.json()["totals"]["gross_sales_syp"] == "20000.00"
+    assert report_response.json()["totals"]["cash_difference_syp"] == "-1000.00"
+    assert report_response.json()["by_register"][0]["sale_count"] == 1
+    assert AuditLog.objects.filter(
+        action="pos.register.created",
+        resource_id=str(register.id),
+    ).exists()
+
+    detail_url = reverse(
+        "pos-api:admin-register-detail",
+        kwargs={
+            "organization_id": store.organization.id,
+            "register_id": register.id,
+        },
+    )
+    update_response = _json_request(
+        client,
+        "put",
+        detail_url,
+        {
+            "code": "POS-02",
+            "name_ar": "الكاشير الثاني",
+            "name_en": "Second register",
+            "branch_id": str(store.branch.id),
+            "warehouse_id": str(store.warehouse.id),
+            "is_active": False,
+        },
+    )
+    assert update_response.status_code == 200
+    assert update_response.json()["is_active"] is False
+    assert AuditLog.objects.filter(
+        action="pos.register.updated",
+        resource_id=str(register.id),
+    ).exists()

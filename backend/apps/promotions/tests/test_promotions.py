@@ -225,7 +225,7 @@ def test_buy_x_get_y_is_recalculated_from_the_fulfilled_quantity() -> None:
 
     ready_order, invoice = mark_order_ready(order, performed_by=employee)
 
-    discount = ready_order.discounts.get()
+    discount = OrderDiscount.objects.get(order=ready_order)
     assert ready_order.final_discount_syp == Decimal("0.00")
     assert discount.final_amount_syp == Decimal("0.00")
     assert invoice.discount_syp == Decimal("0.00")

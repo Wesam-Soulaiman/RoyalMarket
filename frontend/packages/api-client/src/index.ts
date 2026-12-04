@@ -1490,6 +1490,73 @@ export interface POSRegister {
   is_active: boolean;
 }
 
+export interface POSRegisterWritePayload {
+  code: string;
+  name_ar: string;
+  name_en: string;
+  branch_id: string;
+  warehouse_id: string;
+  is_active: boolean;
+}
+
+export interface POSRegisterOption {
+  id: string;
+  code: string;
+  name_ar: string;
+  name_en: string;
+  branch_id?: string;
+}
+
+export interface POSRegisterOptions {
+  branches: POSRegisterOption[];
+  warehouses: POSRegisterOption[];
+}
+
+export interface POSAdminListParams {
+  page?: number;
+  page_size?: number;
+  search?: string;
+  date_from?: string;
+  date_to?: string;
+  status?: string;
+  register_id?: string;
+}
+
+export type POSReportPeriodPreset = 'today' | 'week' | 'month' | 'custom';
+
+export interface POSReport {
+  period: {
+    preset: POSReportPeriodPreset;
+    date_from: string;
+    date_to: string;
+    timezone: string;
+  };
+  totals: {
+    register_count: number;
+    active_register_count: number;
+    open_shift_count: number;
+    closed_shift_count: number;
+    sale_count: number;
+    gross_sales_syp: string;
+    discounts_syp: string;
+    refunds_syp: string;
+    net_sales_syp: string;
+    average_sale_syp: string;
+    cash_difference_syp: string;
+  };
+  by_register: Array<{
+    register_id: string;
+    code: string;
+    name_ar: string;
+    name_en: string;
+    sale_count: number;
+    gross_sales_syp: string;
+    refunds_syp: string;
+    net_sales_syp: string;
+  }>;
+  generated_at: string;
+}
+
 export type POSShiftStatus = 'open' | 'closed';
 
 export interface POSShift {
@@ -3202,6 +3269,77 @@ export const deliveryApi = {
 };
 
 export const posApi = {
+  getAdminRegisters: async (
+    organizationId: string,
+    params: POSAdminListParams = {},
+  ): Promise<PaginatedResponse<POSRegister>> => {
+    const response = await apiClient.get<PaginatedResponse<POSRegister>>(
+      organizationPath(organizationId, 'pos/admin/registers/'),
+      { params },
+    );
+    return response.data;
+  },
+  getRegisterOptions: async (organizationId: string): Promise<POSRegisterOptions> => {
+    const response = await apiClient.get<POSRegisterOptions>(
+      organizationPath(organizationId, 'pos/admin/register-options/'),
+    );
+    return response.data;
+  },
+  createRegister: async (
+    organizationId: string,
+    payload: POSRegisterWritePayload,
+  ): Promise<POSRegister> => {
+    const response = await apiClient.post<POSRegister>(
+      organizationPath(organizationId, 'pos/admin/registers/'),
+      payload,
+    );
+    return response.data;
+  },
+  updateRegister: async (
+    organizationId: string,
+    registerId: string,
+    payload: POSRegisterWritePayload,
+  ): Promise<POSRegister> => {
+    const response = await apiClient.put<POSRegister>(
+      organizationPath(organizationId, `pos/admin/registers/${registerId}/`),
+      payload,
+    );
+    return response.data;
+  },
+  getAdminShifts: async (
+    organizationId: string,
+    params: POSAdminListParams = {},
+  ): Promise<PaginatedResponse<POSShift>> => {
+    const response = await apiClient.get<PaginatedResponse<POSShift>>(
+      organizationPath(organizationId, 'pos/admin/shifts/'),
+      { params },
+    );
+    return response.data;
+  },
+  getAdminSales: async (
+    organizationId: string,
+    params: POSAdminListParams = {},
+  ): Promise<PaginatedResponse<POSSale>> => {
+    const response = await apiClient.get<PaginatedResponse<POSSale>>(
+      organizationPath(organizationId, 'pos/admin/sales/'),
+      { params },
+    );
+    return response.data;
+  },
+  getAdminReport: async (
+    organizationId: string,
+    params: {
+      period: POSReportPeriodPreset;
+      date_from?: string;
+      date_to?: string;
+    },
+  ): Promise<POSReport> => {
+    const response = await apiClient.get<POSReport>(
+      organizationPath(organizationId, 'pos/admin/report/'),
+      { params },
+    );
+    return response.data;
+  },
   getRegisters: async (organizationId: string): Promise<POSRegister[]> => {
     const response = await apiClient.get<POSRegister[]>(
       organizationPath(organizationId, 'pos/registers/'),

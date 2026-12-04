@@ -19,7 +19,7 @@ from apps.inventory.services import (
 )
 from apps.orders.models import SalesExchangeRate
 from apps.orders.services import OrderLineInput, PreparedOrderLine, prepare_order_lines
-from apps.organizations.models import Organization
+from apps.organizations.models import Branch, Organization, Warehouse
 from apps.pos.models import (
     POSCashMovement,
     POSRegister,
@@ -54,6 +54,112 @@ class POSReturnLineInput:
     sale_line_id: UUID
     quantity: Decimal
     condition: str
+
+
+def _register_values(register: POSRegister) -> dict[str, object]:
+    return {
+        "code": register.code,
+        "name_ar": register.name_ar,
+        "name_en": register.name_en,
+        "branch_id": str(register.branch_id),
+        "warehouse_id": str(register.warehouse_id),
+        "is_active": register.is_active,
+    }
+
+
+@transaction.atomic
+def create_pos_register(
+    *,
+    organization: Organization,
+    branch: Branch,
+    warehouse: Warehouse,
+    code: str,
+    name_ar: str,
+    name_en: str,
+    is_active: bool,
+    performed_by: EmployeeProfile,
+    audit_context: AuditContext | None = None,
+) -> POSRegister:
+    _validate_employee(organization, performed_by)
+    register = POSRegister(
+        organization=organization,
+        branch=branch,
+        warehouse=warehouse,
+        code=code,
+        name_ar=name_ar,
+        name_en=name_en,
+        is_active=is_active,
+    )
+    register.full_clean()
+    register.save(force_insert=True)
+    record_audit_event(
+        organization=organization,
+        actor=performed_by,
+        action="pos.register.created",
+        resource_type="pos.register",
+        resource_id=register.id,
+        new_values=_register_values(register),
+        context=audit_context,
+    )
+    return register
+
+
+@transaction.atomic
+def update_pos_register(
+    register: POSRegister,
+    *,
+    branch: Branch,
+    warehouse: Warehouse,
+    code: str,
+    name_ar: str,
+    name_en: str,
+    is_active: bool,
+    performed_by: EmployeeProfile,
+    audit_context: AuditContext | None = None,
+) -> POSRegister:
+    locked = POSRegister.objects.select_for_update().get(pk=register.pk)
+    _validate_employee(locked.organization, performed_by)
+    old_values = _register_values(locked)
+    has_open_shift = locked.shifts.filter(status=POSShift.Status.OPEN).exists()
+    if has_open_shift:
+        errors: dict[str, str] = {}
+        if not is_active:
+            errors["is_active"] = "Close the active shift before disabling this register."
+        if branch.id != locked.branch_id:
+            errors["branch_id"] = "Close the active shift before changing the branch."
+        if warehouse.id != locked.warehouse_id:
+            errors["warehouse_id"] = "Close the active shift before changing the warehouse."
+        if errors:
+            raise ValidationError(errors)
+    locked.branch = branch
+    locked.warehouse = warehouse
+    locked.code = code
+    locked.name_ar = name_ar
+    locked.name_en = name_en
+    locked.is_active = is_active
+    locked.full_clean()
+    locked.save(
+        update_fields=(
+            "branch",
+            "warehouse",
+            "code",
+            "name_ar",
+            "name_en",
+            "is_active",
+            "updated_at",
+        )
+    )
+    record_audit_event(
+        organization=locked.organization,
+        actor=performed_by,
+        action="pos.register.updated",
+        resource_type="pos.register",
+        resource_id=locked.id,
+        old_values=old_values,
+        new_values=_register_values(locked),
+        context=audit_context,
+    )
+    return locked
 
 
 def _money(value: Decimal | int | str, field: str) -> Decimal:

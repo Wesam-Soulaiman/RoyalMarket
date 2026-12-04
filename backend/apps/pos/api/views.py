@@ -1,10 +1,16 @@
+from __future__ import annotations
+
+from datetime import date, datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, cast
 from uuid import UUID
 
+from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import DecimalField, ExpressionWrapper, F, Q, QuerySet
+from django.db.models import Count, DecimalField, ExpressionWrapper, F, Q, QuerySet, Sum, Value
+from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.request import Request
@@ -19,18 +25,26 @@ from apps.catalog.models import ProductVariant
 from apps.common.pagination import StandardPageNumberPagination
 from apps.inventory.models import InventoryBalance
 from apps.orders.models import SalesExchangeRate
+from apps.organizations.models import Branch, Warehouse
 from apps.pos.api.serializers import (
+    POSAdminListQuerySerializer,
     POSCashMovementSerializer,
     POSCashMovementWriteSerializer,
     POSProductSerializer,
     POSQuoteSerializer,
+    POSRegisterOptionsSerializer,
     POSRegisterSerializer,
+    POSRegisterWriteSerializer,
+    POSReportQuerySerializer,
+    POSReportSerializer,
     POSReturnCreateSerializer,
     POSReturnSerializer,
     POSSaleCreateSerializer,
+    POSSaleListQuerySerializer,
     POSSaleQuoteWriteSerializer,
     POSSaleSerializer,
     POSShiftCloseSerializer,
+    POSShiftListQuerySerializer,
     POSShiftOpenSerializer,
     POSShiftSerializer,
 )
@@ -39,12 +53,17 @@ from apps.pos.services import (
     POSLineInput,
     POSReturnLineInput,
     close_pos_shift,
+    create_pos_register,
     create_pos_return,
     create_pos_sale,
     open_pos_shift,
     quote_pos_sale,
     record_manual_cash_movement,
+    update_pos_register,
 )
+
+ZERO_SYP = Decimal("0.00")
+SYP_FIELD: DecimalField[Decimal, Decimal] = DecimalField(max_digits=24, decimal_places=2)
 
 
 def _shift_queryset(organization_id: UUID) -> QuerySet[POSShift]:
@@ -81,6 +100,383 @@ def _line_inputs(data: list[dict[str, Any]]) -> list[POSLineInput]:
         )
         for item in data
     ]
+
+
+def _date_bounds(
+    date_from: date | None, date_to: date | None
+) -> tuple[datetime | None, datetime | None]:
+    current_timezone = timezone.get_current_timezone()
+    start_at = (
+        timezone.make_aware(datetime.combine(date_from, time.min), current_timezone)
+        if date_from is not None
+        else None
+    )
+    end_at = (
+        timezone.make_aware(
+            datetime.combine(date_to + timedelta(days=1), time.min),
+            current_timezone,
+        )
+        if date_to is not None
+        else None
+    )
+    return start_at, end_at
+
+
+def _summary_period(
+    preset: str,
+    *,
+    date_from: date | None,
+    date_to: date | None,
+) -> tuple[date, date, datetime, datetime]:
+    today = timezone.localdate()
+    if preset == "today":
+        start_date = today
+        end_date = today
+    elif preset == "week":
+        start_date = today - timedelta(days=today.weekday())
+        end_date = today
+    elif preset == "month":
+        start_date = today.replace(day=1)
+        end_date = today
+    else:
+        assert date_from is not None and date_to is not None
+        start_date = date_from
+        end_date = date_to
+    start_at, end_at = _date_bounds(start_date, end_date)
+    assert start_at is not None and end_at is not None
+    return start_date, end_date, start_at, end_at
+
+
+class POSAdminRegisterListCreateView(OrganizationAPIView):
+    required_permissions = {
+        "GET": "pos.view",
+        "POST": "pos.manage_registers",
+    }
+
+    @extend_schema(
+        parameters=[POSAdminListQuerySerializer],
+        responses={status.HTTP_200_OK: POSRegisterSerializer(many=True)},
+    )
+    def get(self, request: Request, organization_id: UUID) -> Response:
+        query = POSAdminListQuerySerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        search = cast(str, query.validated_data.get("search", "")).strip()
+        registers = POSRegister.objects.filter(organization_id=organization_id).select_related(
+            "branch", "warehouse"
+        )
+        if search:
+            registers = registers.filter(
+                Q(code__icontains=search)
+                | Q(name_ar__icontains=search)
+                | Q(name_en__icontains=search)
+            )
+        paginator = StandardPageNumberPagination()
+        page = paginator.paginate_queryset(registers, request, view=self)
+        return paginator.get_paginated_response(POSRegisterSerializer(page, many=True).data)
+
+    @extend_schema(
+        request=POSRegisterWriteSerializer,
+        responses={status.HTTP_201_CREATED: POSRegisterSerializer},
+    )
+    def post(self, request: Request, organization_id: UUID) -> Response:
+        serializer = POSRegisterWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = cast(dict[str, Any], serializer.validated_data)
+        branch = get_object_or_404(
+            Branch,
+            id=data["branch_id"],
+            organization_id=organization_id,
+            is_active=True,
+        )
+        warehouse = get_object_or_404(
+            Warehouse,
+            id=data["warehouse_id"],
+            organization_id=organization_id,
+            is_active=True,
+        )
+        try:
+            register = create_pos_register(
+                organization=self.organization,
+                branch=branch,
+                warehouse=warehouse,
+                code=cast(str, data["code"]),
+                name_ar=cast(str, data["name_ar"]),
+                name_en=cast(str, data["name_en"]),
+                is_active=cast(bool, data["is_active"]),
+                performed_by=self.employee_profile,
+                audit_context=audit_context_from_request(request),
+            )
+        except DjangoValidationError as exc:
+            raise_api_validation_error(exc)
+        register = POSRegister.objects.select_related("branch", "warehouse").get(pk=register.pk)
+        return Response(POSRegisterSerializer(register).data, status=status.HTTP_201_CREATED)
+
+
+class POSAdminRegisterDetailView(OrganizationAPIView):
+    required_permissions = {
+        "GET": "pos.view",
+        "PUT": "pos.manage_registers",
+    }
+
+    def _register(self, organization_id: UUID, register_id: UUID) -> POSRegister:
+        return get_object_or_404(
+            POSRegister.objects.select_related("branch", "warehouse"),
+            organization_id=organization_id,
+            id=register_id,
+        )
+
+    @extend_schema(responses={status.HTTP_200_OK: POSRegisterSerializer})
+    def get(
+        self,
+        request: Request,
+        organization_id: UUID,
+        register_id: UUID,
+    ) -> Response:
+        del request
+        return Response(POSRegisterSerializer(self._register(organization_id, register_id)).data)
+
+    @extend_schema(
+        request=POSRegisterWriteSerializer,
+        responses={status.HTTP_200_OK: POSRegisterSerializer},
+    )
+    def put(
+        self,
+        request: Request,
+        organization_id: UUID,
+        register_id: UUID,
+    ) -> Response:
+        serializer = POSRegisterWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = cast(dict[str, Any], serializer.validated_data)
+        branch = get_object_or_404(
+            Branch,
+            id=data["branch_id"],
+            organization_id=organization_id,
+            is_active=True,
+        )
+        warehouse = get_object_or_404(
+            Warehouse,
+            id=data["warehouse_id"],
+            organization_id=organization_id,
+            is_active=True,
+        )
+        try:
+            register = update_pos_register(
+                self._register(organization_id, register_id),
+                branch=branch,
+                warehouse=warehouse,
+                code=cast(str, data["code"]),
+                name_ar=cast(str, data["name_ar"]),
+                name_en=cast(str, data["name_en"]),
+                is_active=cast(bool, data["is_active"]),
+                performed_by=self.employee_profile,
+                audit_context=audit_context_from_request(request),
+            )
+        except DjangoValidationError as exc:
+            raise_api_validation_error(exc)
+        register = POSRegister.objects.select_related("branch", "warehouse").get(pk=register.pk)
+        return Response(POSRegisterSerializer(register).data)
+
+
+class POSAdminRegisterOptionsView(OrganizationAPIView):
+    required_permissions = {"GET": "pos.manage_registers"}
+
+    @extend_schema(responses={status.HTTP_200_OK: POSRegisterOptionsSerializer})
+    def get(self, request: Request, organization_id: UUID) -> Response:
+        del request
+        branches = Branch.objects.filter(
+            organization_id=organization_id,
+            is_active=True,
+        ).values("id", "code", "name_ar", "name_en")
+        warehouses = Warehouse.objects.filter(
+            organization_id=organization_id,
+            is_active=True,
+            branch__is_active=True,
+        ).values("id", "code", "name_ar", "name_en", "branch_id")
+        payload = {"branches": list(branches), "warehouses": list(warehouses)}
+        return Response(POSRegisterOptionsSerializer(payload).data)
+
+
+class POSAdminShiftListView(OrganizationAPIView):
+    required_permissions = {"GET": "pos.view"}
+
+    @extend_schema(
+        parameters=[POSShiftListQuerySerializer],
+        responses={status.HTTP_200_OK: POSShiftSerializer(many=True)},
+    )
+    def get(self, request: Request, organization_id: UUID) -> Response:
+        query = POSShiftListQuerySerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        data = cast(dict[str, Any], query.validated_data)
+        shifts = _shift_queryset(organization_id)
+        search = cast(str, data.get("search", "")).strip()
+        if search:
+            shifts = shifts.filter(
+                Q(register__code__icontains=search)
+                | Q(cashier__employee_code__icontains=search)
+                | Q(cashier__user__full_name__icontains=search)
+            )
+        if data.get("status"):
+            shifts = shifts.filter(status=data["status"])
+        if data.get("register_id"):
+            shifts = shifts.filter(register_id=data["register_id"])
+        start_at, end_at = _date_bounds(data.get("date_from"), data.get("date_to"))
+        if start_at is not None:
+            shifts = shifts.filter(opened_at__gte=start_at)
+        if end_at is not None:
+            shifts = shifts.filter(opened_at__lt=end_at)
+        paginator = StandardPageNumberPagination()
+        page = paginator.paginate_queryset(shifts, request, view=self)
+        return paginator.get_paginated_response(POSShiftSerializer(page, many=True).data)
+
+
+class POSAdminSaleListView(OrganizationAPIView):
+    required_permissions = {"GET": "reports.view_sales"}
+
+    @extend_schema(
+        parameters=[POSSaleListQuerySerializer],
+        responses={status.HTTP_200_OK: POSSaleSerializer(many=True)},
+    )
+    def get(self, request: Request, organization_id: UUID) -> Response:
+        query = POSSaleListQuerySerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        data = cast(dict[str, Any], query.validated_data)
+        sales = _sale_queryset(organization_id)
+        search = cast(str, data.get("search", "")).strip()
+        if search:
+            sales = sales.filter(
+                Q(sale_number__icontains=search)
+                | Q(register__code__icontains=search)
+                | Q(cashier__employee_code__icontains=search)
+                | Q(cashier__user__full_name__icontains=search)
+            )
+        if data.get("status"):
+            sales = sales.filter(status=data["status"])
+        if data.get("register_id"):
+            sales = sales.filter(register_id=data["register_id"])
+        start_at, end_at = _date_bounds(data.get("date_from"), data.get("date_to"))
+        if start_at is not None:
+            sales = sales.filter(completed_at__gte=start_at)
+        if end_at is not None:
+            sales = sales.filter(completed_at__lt=end_at)
+        paginator = StandardPageNumberPagination()
+        page = paginator.paginate_queryset(sales, request, view=self)
+        return paginator.get_paginated_response(POSSaleSerializer(page, many=True).data)
+
+
+class POSAdminReportView(OrganizationAPIView):
+    required_permissions = {"GET": "reports.view_sales"}
+
+    @extend_schema(
+        parameters=[POSReportQuerySerializer],
+        responses={status.HTTP_200_OK: POSReportSerializer},
+    )
+    def get(self, request: Request, organization_id: UUID) -> Response:
+        query = POSReportQuerySerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        data = cast(dict[str, Any], query.validated_data)
+        preset = cast(str, data["period"])
+        start_date, end_date, start_at, end_at = _summary_period(
+            preset,
+            date_from=cast(date | None, data.get("date_from")),
+            date_to=cast(date | None, data.get("date_to")),
+        )
+        registers = POSRegister.objects.filter(organization_id=organization_id)
+        sales = POSSale.objects.filter(
+            organization_id=organization_id,
+            completed_at__gte=start_at,
+            completed_at__lt=end_at,
+        )
+        returns = POSReturn.objects.filter(
+            organization_id=organization_id,
+            processed_at__gte=start_at,
+            processed_at__lt=end_at,
+        )
+        sales_metrics = sales.aggregate(
+            sale_count=Count("id"),
+            gross_sales_syp=Coalesce(Sum("total_syp"), Value(ZERO_SYP), output_field=SYP_FIELD),
+            discounts_syp=Coalesce(Sum("discount_syp"), Value(ZERO_SYP), output_field=SYP_FIELD),
+        )
+        return_metrics = returns.aggregate(
+            refunds_syp=Coalesce(Sum("total_refund_syp"), Value(ZERO_SYP), output_field=SYP_FIELD)
+        )
+        closed_shift_metrics = POSShift.objects.filter(
+            organization_id=organization_id,
+            status=POSShift.Status.CLOSED,
+            closed_at__gte=start_at,
+            closed_at__lt=end_at,
+        ).aggregate(
+            closed_shift_count=Count("id"),
+            cash_difference_syp=Coalesce(
+                Sum("difference_syp"), Value(ZERO_SYP), output_field=SYP_FIELD
+            ),
+        )
+        gross_sales = Decimal(sales_metrics["gross_sales_syp"])
+        refunds = Decimal(return_metrics["refunds_syp"])
+        sale_count = int(sales_metrics["sale_count"])
+
+        sales_by_register = {
+            row["register_id"]: row
+            for row in sales.values("register_id").annotate(
+                sale_count=Count("id"),
+                gross_sales_syp=Coalesce(Sum("total_syp"), Value(ZERO_SYP), output_field=SYP_FIELD),
+            )
+        }
+        refunds_by_register = {
+            row["sale__register_id"]: Decimal(row["refunds_syp"])
+            for row in returns.values("sale__register_id").annotate(
+                refunds_syp=Coalesce(
+                    Sum("total_refund_syp"), Value(ZERO_SYP), output_field=SYP_FIELD
+                )
+            )
+        }
+        by_register: list[dict[str, Any]] = []
+        for register in registers.order_by("code", "id"):
+            row = sales_by_register.get(register.id, {})
+            register_gross = Decimal(row.get("gross_sales_syp", ZERO_SYP))
+            register_refunds = refunds_by_register.get(register.id, ZERO_SYP)
+            by_register.append(
+                {
+                    "register_id": register.id,
+                    "code": register.code,
+                    "name_ar": register.name_ar,
+                    "name_en": register.name_en,
+                    "sale_count": int(row.get("sale_count", 0)),
+                    "gross_sales_syp": register_gross,
+                    "refunds_syp": register_refunds,
+                    "net_sales_syp": register_gross - register_refunds,
+                }
+            )
+
+        payload = {
+            "period": {
+                "preset": preset,
+                "date_from": start_date,
+                "date_to": end_date,
+                "timezone": settings.TIME_ZONE,
+            },
+            "totals": {
+                "register_count": registers.count(),
+                "active_register_count": registers.filter(is_active=True).count(),
+                "open_shift_count": POSShift.objects.filter(
+                    organization_id=organization_id,
+                    status=POSShift.Status.OPEN,
+                ).count(),
+                "closed_shift_count": closed_shift_metrics["closed_shift_count"],
+                "sale_count": sale_count,
+                "gross_sales_syp": gross_sales,
+                "discounts_syp": sales_metrics["discounts_syp"],
+                "refunds_syp": refunds,
+                "net_sales_syp": gross_sales - refunds,
+                "average_sale_syp": (
+                    (gross_sales / sale_count).quantize(Decimal("0.01")) if sale_count else ZERO_SYP
+                ),
+                "cash_difference_syp": closed_shift_metrics["cash_difference_syp"],
+            },
+            "by_register": by_register,
+            "generated_at": timezone.now(),
+        }
+        return Response(POSReportSerializer(payload).data)
 
 
 class POSRegisterListView(OrganizationAPIView):

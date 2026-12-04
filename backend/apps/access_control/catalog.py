@@ -53,6 +53,12 @@ PERMISSION_CATALOG = (
     PermissionSpec("reports.view_sales", "عرض تقارير المبيعات", "View sales reports"),
     PermissionSpec("reports.view_profit", "عرض تقارير الأرباح", "View profit reports"),
     PermissionSpec("audit.view", "عرض سجل النشاط", "View audit log"),
+    PermissionSpec("pos.view", "عرض إدارة الكاشير", "View POS administration"),
+    PermissionSpec(
+        "pos.manage_registers",
+        "إدارة نقاط الكاشير",
+        "Manage POS registers",
+    ),
     PermissionSpec("pos.open_shift", "فتح وردية الكاشير", "Open POS shifts"),
     PermissionSpec("pos.close_shift", "إغلاق وردية الكاشير", "Close POS shifts"),
     PermissionSpec("pos.sell", "تنفيذ مبيعات الكاشير", "Process POS sales"),

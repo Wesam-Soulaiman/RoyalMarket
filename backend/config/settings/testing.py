@@ -1,4 +1,5 @@
 from config.settings.base import *  # noqa: F403
+from config.settings.base import env
 
 DEBUG = False
 E2E_SEED_ENABLED = True
@@ -6,8 +7,13 @@ PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 
 DATABASES = {
     "default": {
-        "ENGINE": "django.db.backends.sqlite3",
-        "NAME": ":memory:",
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": env("POSTGRES_DB", default="royal_market_tests"),
+        "USER": env("POSTGRES_USER", default="royal_market_tests"),
+        "PASSWORD": env("POSTGRES_PASSWORD", default="royal_market_tests"),
+        "HOST": env("POSTGRES_HOST", default="postgres-tests"),
+        "PORT": env.int("POSTGRES_PORT", default=5432),
+        "CONN_MAX_AGE": 0,
     }
 }
 

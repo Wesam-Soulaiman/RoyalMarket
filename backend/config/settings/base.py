@@ -189,6 +189,10 @@ MEDIA_ROOT = BASE_DIR / "media"
 STORAGE_BACKEND = env("STORAGE_BACKEND", default="filesystem")
 S3_BUCKET_NAME = env("S3_BUCKET_NAME", default="royal-market")
 S3_PUBLIC_BASE_URL = env("S3_PUBLIC_BASE_URL", default="")
+S3_ACCESS_KEY = env("S3_ACCESS_KEY", default="")
+S3_SECRET_KEY = env("S3_SECRET_KEY", default="")
+S3_ENDPOINT_URL = env("S3_ENDPOINT_URL", default=None)
+S3_REGION = env("S3_REGION", default="us-east-1")
 
 STORAGES = {
     "default": (
@@ -196,10 +200,10 @@ STORAGES = {
             "BACKEND": "storages.backends.s3.S3Storage",
             "OPTIONS": {
                 "bucket_name": S3_BUCKET_NAME,
-                "access_key": env("S3_ACCESS_KEY", default=""),
-                "secret_key": env("S3_SECRET_KEY", default=""),
-                "endpoint_url": env("S3_ENDPOINT_URL", default=None),
-                "region_name": env("S3_REGION", default="us-east-1"),
+                "access_key": S3_ACCESS_KEY or None,
+                "secret_key": S3_SECRET_KEY or None,
+                "endpoint_url": S3_ENDPOINT_URL,
+                "region_name": S3_REGION,
                 "default_acl": None,
                 "querystring_auth": False,
                 "file_overwrite": True,

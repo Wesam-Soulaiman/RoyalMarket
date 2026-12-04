@@ -1,0 +1,53 @@
+services:
+  customer:
+    restart: unless-stopped
+
+  admin:
+    restart: unless-stopped
+
+  pos:
+    restart: unless-stopped
+
+  migrate:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: production
+    image: royalmarket-backend:production
+    command: ["python", "manage.py", "migrate", "--noinput"]
+    env_file: !override
+      - ${PRODUCTION_ENV_FILE:-.env.production}
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.production
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    networks:
+      - royalmarket
+
+  backend:
+    env_file: !override
+      - ${PRODUCTION_ENV_FILE:-.env.production}
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.production
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  worker:
+    env_file: !override
+      - ${PRODUCTION_ENV_FILE:-.env.production}
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.production
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  postgres:
+    restart: unless-stopped
+
+  redis:
+    restart: unless-stopped

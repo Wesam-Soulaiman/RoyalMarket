@@ -1,0 +1,38 @@
+name: royalmarket-tests
+
+services:
+  backend-tests:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: development
+    image: royalmarket-backend:development
+    command: ["uv", "run", "--frozen", "pytest"]
+    environment:
+      APP_ENV: testing
+      DJANGO_SETTINGS_MODULE: config.settings.testing
+      POSTGRES_DB: royal_market_tests
+      POSTGRES_USER: royal_market_tests
+      POSTGRES_PASSWORD: royal_market_tests
+      POSTGRES_HOST: postgres-tests
+      POSTGRES_PORT: "5432"
+    depends_on:
+      postgres-tests:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+
+  postgres-tests:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: royal_market_tests
+      POSTGRES_USER: royal_market_tests
+      POSTGRES_PASSWORD: royal_market_tests
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U royal_market_tests -d royal_market_tests"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+      start_period: 5s

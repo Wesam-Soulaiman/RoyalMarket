@@ -71,6 +71,7 @@
 - [تقنيات Frontend](docs/FRONTEND_TECH_STACK.md)
 - [معايير الكود](docs/CODING_STANDARDS.md)
 - [خارطة التنفيذ](docs/IMPLEMENTATION_ROADMAP.md)
+- [تجهيز ونشر بيئة الإنتاج](docs/PRODUCTION_DEPLOYMENT.md)
 - [Prototype](docs/Prototype_main.html)
 
 ## تشغيل بيئة التطوير

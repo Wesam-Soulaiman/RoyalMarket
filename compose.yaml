@@ -26,6 +26,8 @@ services:
         condition: service_healthy
     expose:
       - "80"
+    volumes:
+      - media_data:/usr/share/nginx/media:ro
     networks:
       - royalmarket
 
@@ -46,6 +48,8 @@ services:
         condition: service_healthy
     expose:
       - "80"
+    volumes:
+      - media_data:/usr/share/nginx/media:ro
     networks:
       - royalmarket
 
@@ -62,6 +66,8 @@ services:
         condition: service_healthy
     expose:
       - "80"
+    volumes:
+      - media_data:/usr/share/nginx/media:ro
     networks:
       - royalmarket
 
@@ -70,7 +76,7 @@ services:
       context: ./backend
       dockerfile: Dockerfile
       target: production
-    image: royalmarket-backend:${APP_ENV:-development}
+    image: royalmarket-backend:production
     env_file:
       - .env
     environment:
@@ -82,6 +88,8 @@ services:
         condition: service_healthy
     expose:
       - "8000"
+    volumes:
+      - media_data:/app/media
     healthcheck:
       test:
         [
@@ -102,12 +110,14 @@ services:
       context: ./backend
       dockerfile: Dockerfile
       target: production
-    image: royalmarket-backend:${APP_ENV:-development}
+    image: royalmarket-backend:production
     command: ["celery", "-A", "config", "worker", "--loglevel=INFO"]
     env_file:
       - .env
     environment:
       DJANGO_SETTINGS_MODULE: ${DJANGO_SETTINGS_MODULE:-config.settings.production}
+    volumes:
+      - media_data:/app/media
     depends_on:
       postgres:
         condition: service_healthy
@@ -151,6 +161,7 @@ services:
 volumes:
   postgres_data:
   redis_data:
+  media_data:
 
 networks:
   royalmarket:

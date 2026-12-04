@@ -39,6 +39,11 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 COPY --chown=royalmarket:royalmarket . .
 
+# Docker copies these ownership details into a newly-created named volume. This
+# lets the non-root production user persist locally stored media safely.
+RUN mkdir -p /app/media /app/staticfiles \
+    && chown -R royalmarket:royalmarket /app/media /app/staticfiles
+
 USER royalmarket
 
 EXPOSE 8000

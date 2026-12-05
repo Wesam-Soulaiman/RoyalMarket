@@ -4,7 +4,7 @@ const adminUrl = process.env.E2E_ADMIN_URL ?? 'http://localhost:5173';
 const password = process.env.E2E_PASSWORD ?? 'RoyalMarket-E2E#2026';
 const adminPhone = '+963944000902';
 
-test('date picker keeps the application root accessible on touch devices', async ({ browser }) => {
+test('mobile overlays keep focus outside aria-hidden content', async ({ browser }) => {
   const accessibilityWarnings: string[] = [];
   const context = await englishTouchContext(browser);
 
@@ -17,6 +17,23 @@ test('date picker keeps the application root accessible on touch devices', async
     });
 
     await login(page);
+
+    const sidebarTrigger = page.getByRole('button', { name: 'Open sidebar' });
+    await sidebarTrigger.click();
+
+    await expect(page.getByRole('button', { name: 'Close sidebar' })).toBeFocused();
+    await expect(page.locator('#root')).toHaveAttribute('aria-hidden', 'true');
+    expect(await focusedElementIsInsideRoot(page)).toBe(false);
+    expect(accessibilityWarnings).toEqual([]);
+
+    await page.getByRole('link', { name: 'Inventory', exact: true }).click();
+
+    await expect(page).toHaveURL(/\/inventory$/);
+    await expect(page.locator('#root')).not.toHaveAttribute('aria-hidden', 'true');
+    await expect(sidebarTrigger).toBeFocused();
+    expect(accessibilityWarnings).toEqual([]);
+
+    await page.goto('/');
     await page.getByRole('button', { name: 'Custom' }).click();
     await page
       .getByLabel(/Choose date/i)
@@ -30,6 +47,13 @@ test('date picker keeps the application root accessible on touch devices', async
     await context.close();
   }
 });
+
+async function focusedElementIsInsideRoot(page: Page): Promise<boolean> {
+  return page.evaluate(() => {
+    const root = document.querySelector('#root');
+    return root?.contains(document.activeElement) ?? false;
+  });
+}
 
 async function englishTouchContext(browser: Browser): Promise<BrowserContext> {
   const context = await browser.newContext({

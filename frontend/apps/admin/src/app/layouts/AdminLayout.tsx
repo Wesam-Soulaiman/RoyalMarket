@@ -49,7 +49,7 @@ import {
   type SvgIconProps,
 } from '@mui/material';
 import { alpha, type Theme } from '@mui/material/styles';
-import { useMemo, useState, type ElementType, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ElementType, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 
@@ -200,6 +200,8 @@ interface SidebarProps {
 export default function AdminLayout() {
   const theme = useTheme();
   const desktop = useMediaQuery(theme.breakpoints.up('lg'));
+  const mobileSidebarTriggerRef = useRef<HTMLButtonElement>(null);
+  const mobileSidebarCloseRef = useRef<HTMLButtonElement>(null);
   const [profileAnchor, setProfileAnchor] = useState<HTMLElement | null>(null);
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
@@ -253,6 +255,16 @@ export default function AdminLayout() {
     await logout.mutateAsync();
     setProfileAnchor(null);
     void navigate('/login', { replace: true });
+  };
+
+  const handleOpenMobileSidebar = () => {
+    mobileSidebarTriggerRef.current?.blur();
+    openMobileSidebar();
+  };
+
+  const handleCloseMobileSidebar = () => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    closeMobileSidebar();
   };
 
   const renderSidebar = ({ compact: isCompact, headerAction, onNavigate }: SidebarProps) => (
@@ -505,15 +517,26 @@ export default function AdminLayout() {
       <Drawer
         variant="temporary"
         open={mobileSidebarOpen}
-        onClose={closeMobileSidebar}
-        slotProps={{ root: { keepMounted: true } }}
+        onClose={handleCloseMobileSidebar}
+        slotProps={{
+          root: { keepMounted: true, disableRestoreFocus: true },
+          transition: {
+            onEntered: () => mobileSidebarCloseRef.current?.focus(),
+            onExited: () => mobileSidebarTriggerRef.current?.focus(),
+          },
+        }}
         sx={{ display: { xs: 'block', lg: 'none' }, '& .MuiDrawer-paper': { width: drawerWidth } }}
       >
         {renderSidebar({
           compact: false,
-          onNavigate: closeMobileSidebar,
+          onNavigate: handleCloseMobileSidebar,
           headerAction: (
-            <IconButton size="small" onClick={closeMobileSidebar} aria-label={t('closeSidebar')}>
+            <IconButton
+              ref={mobileSidebarCloseRef}
+              size="small"
+              onClick={handleCloseMobileSidebar}
+              aria-label={t('closeSidebar')}
+            >
               {theme.direction === 'rtl' ? <ChevronRightRoundedIcon /> : <ChevronLeftRoundedIcon />}
             </IconButton>
           ),
@@ -547,7 +570,8 @@ export default function AdminLayout() {
               }
             >
               <IconButton
-                onClick={desktop ? toggleSidebar : openMobileSidebar}
+                ref={mobileSidebarTriggerRef}
+                onClick={desktop ? toggleSidebar : handleOpenMobileSidebar}
                 aria-label={
                   desktop
                     ? t(sidebarExpanded ? 'collapseSidebar' : 'expandSidebar')

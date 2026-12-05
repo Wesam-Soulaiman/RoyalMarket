@@ -53,6 +53,7 @@ import Skeleton from 'react-loading-skeleton';
 import { toast } from 'react-toastify';
 
 import { posAppUrl } from '@/app/config';
+import { DatePickerInput } from '@/components/inputs/DatePickerInput';
 import { useCurrentUser } from '@/features/auth/useAuth';
 import POSRegisterDialog from '@/features/pos/POSRegisterDialog';
 import { hasPermission, resolveMembership, useOrganizationStore } from '@/store/organizationStore';
@@ -257,22 +258,20 @@ function OverviewSection({ organizationId, locale }: { organizationId: string; l
           </ToggleButtonGroup>
           {period === 'custom' ? (
             <Stack direction="row" spacing={1}>
-              <TextField
-                type="date"
-                size="small"
+              <DatePickerInput
+                name="pos-overview-date-from"
                 label={t('period.from')}
                 value={dateFrom}
-                onChange={(event) => setDateFrom(event.target.value)}
-                slotProps={{ inputLabel: { shrink: true } }}
+                onChange={setDateFrom}
+                maxDate={dateTo}
               />
-              <TextField
-                type="date"
-                size="small"
+              <DatePickerInput
+                name="pos-overview-date-to"
                 label={t('period.to')}
                 value={dateTo}
-                onChange={(event) => setDateTo(event.target.value)}
+                onChange={setDateTo}
+                minDate={dateFrom}
                 error={!validRange}
-                slotProps={{ inputLabel: { shrink: true } }}
               />
             </Stack>
           ) : null}
@@ -644,28 +643,28 @@ function ShiftsSection({
             </TextField>
           </Grid>
           <Grid size={{ xs: 12, sm: 4, lg: 2.25 }}>
-            <TextField
-              type="date"
+            <DatePickerInput
+              name="pos-shifts-date-from"
               label={t('period.from')}
               value={dateFrom}
-              onChange={(event) => {
-                setDateFrom(event.target.value);
+              onChange={(value) => {
+                setDateFrom(value);
                 setPage(1);
               }}
-              slotProps={{ inputLabel: { shrink: true } }}
+              maxDate={dateTo}
             />
           </Grid>
           <Grid size={{ xs: 12, sm: 4, lg: 2.25 }}>
-            <TextField
-              type="date"
+            <DatePickerInput
+              name="pos-shifts-date-to"
               label={t('period.to')}
               value={dateTo}
-              onChange={(event) => {
-                setDateTo(event.target.value);
+              onChange={(value) => {
+                setDateTo(value);
                 setPage(1);
               }}
+              minDate={dateFrom}
               error={Boolean(dateFrom && dateTo && dateFrom > dateTo)}
-              slotProps={{ inputLabel: { shrink: true } }}
             />
           </Grid>
         </Grid>
@@ -749,28 +748,28 @@ function SalesSection({ organizationId, locale }: { organizationId: string; loca
             </TextField>
           </Grid>
           <Grid size={{ xs: 12, sm: 4, lg: 2.25 }}>
-            <TextField
-              type="date"
+            <DatePickerInput
+              name="pos-sales-date-from"
               label={t('period.from')}
               value={dateFrom}
-              onChange={(event) => {
-                setDateFrom(event.target.value);
+              onChange={(value) => {
+                setDateFrom(value);
                 setPage(1);
               }}
-              slotProps={{ inputLabel: { shrink: true } }}
+              maxDate={dateTo}
             />
           </Grid>
           <Grid size={{ xs: 12, sm: 4, lg: 2.25 }}>
-            <TextField
-              type="date"
+            <DatePickerInput
+              name="pos-sales-date-to"
               label={t('period.to')}
               value={dateTo}
-              onChange={(event) => {
-                setDateTo(event.target.value);
+              onChange={(value) => {
+                setDateTo(value);
                 setPage(1);
               }}
+              minDate={dateFrom}
               error={Boolean(dateFrom && dateTo && dateFrom > dateTo)}
-              slotProps={{ inputLabel: { shrink: true } }}
             />
           </Grid>
         </Grid>

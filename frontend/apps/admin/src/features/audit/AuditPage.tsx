@@ -38,6 +38,7 @@ import { useTranslation } from 'react-i18next';
 import Skeleton from 'react-loading-skeleton';
 
 import { useCurrentUser } from '@/features/auth/useAuth';
+import { DateTimePickerInput } from '@/components/inputs/DateTimePickerInput';
 import { resolveMembership, useOrganizationStore } from '@/store/organizationStore';
 
 const PAGE_SIZE = 20;
@@ -199,27 +200,27 @@ export default function AuditPage() {
               </TextField>
             </Grid>
             <Grid size={{ xs: 12, sm: 6, lg: 4 }}>
-              <TextField
-                type="datetime-local"
+              <DateTimePickerInput
+                name="audit-created-from"
                 label={t('createdFrom')}
                 value={createdFrom}
-                onChange={(event) => {
-                  setCreatedFrom(event.target.value);
+                onChange={(value) => {
+                  setCreatedFrom(value);
                   setPage(1);
                 }}
-                slotProps={{ inputLabel: { shrink: true } }}
+                maxDateTime={createdTo}
               />
             </Grid>
             <Grid size={{ xs: 12, sm: 6, lg: 4 }}>
-              <TextField
-                type="datetime-local"
+              <DateTimePickerInput
+                name="audit-created-to"
                 label={t('createdTo')}
                 value={createdTo}
-                onChange={(event) => {
-                  setCreatedTo(event.target.value);
+                onChange={(value) => {
+                  setCreatedTo(value);
                   setPage(1);
                 }}
-                slotProps={{ inputLabel: { shrink: true } }}
+                minDateTime={createdFrom}
               />
             </Grid>
             <Grid size={{ xs: 12, sm: 6, lg: 4 }} sx={{ display: 'flex' }}>

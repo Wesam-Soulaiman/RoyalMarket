@@ -28,6 +28,8 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'react-toastify';
 
+import { DatePickerInput } from '@/components/inputs/DatePickerInput';
+
 interface PurchaseInvoiceFormDialogProps {
   organizationId: string;
   invoice?: PurchaseInvoice;
@@ -232,12 +234,11 @@ export default function PurchaseInvoiceFormDialog({
               />
             </Grid>
             <Grid size={{ xs: 12, md: 4 }}>
-              <TextField
-                type="date"
+              <DatePickerInput
+                name="purchase-invoice-date"
                 label={t('invoiceDate')}
                 value={invoiceDate}
-                onChange={(event) => setInvoiceDate(event.target.value)}
-                slotProps={{ inputLabel: { shrink: true } }}
+                onChange={setInvoiceDate}
                 required
               />
             </Grid>
@@ -392,12 +393,11 @@ function CardLine({
           />
         </Grid>
         <Grid size={{ xs: 10, sm: 5, lg: 2.5 }}>
-          <TextField
-            type="date"
+          <DatePickerInput
+            name={`purchase-line-${index}-nearest-expiry-date`}
             label={t('nearestExpiry')}
             value={line.nearestExpiryDate}
-            onChange={(event) => onChange({ nearestExpiryDate: event.target.value })}
-            slotProps={{ inputLabel: { shrink: true } }}
+            onChange={(value) => onChange({ nearestExpiryDate: value })}
           />
         </Grid>
         <Grid size={{ xs: 10, sm: 5, lg: 1.5 }}>

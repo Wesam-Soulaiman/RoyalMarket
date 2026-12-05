@@ -2,6 +2,10 @@ import { CacheProvider } from '@emotion/react';
 import createCache, { type StylisPlugin } from '@emotion/cache';
 import { CssBaseline, ThemeProvider } from '@mui/material';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
+import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
+import 'dayjs/locale/ar';
+import 'dayjs/locale/en';
 import { prefixer } from 'stylis';
 import rtlPlugin from 'stylis-plugin-rtl';
 import { Suspense, useEffect, useMemo, useState, type PropsWithChildren } from 'react';
@@ -69,16 +73,18 @@ function LanguageDirectionProvider({ children }: PropsWithChildren) {
   return (
     <CacheProvider value={cache}>
       <ThemeProvider theme={theme}>
-        <CssBaseline />
-        <RoyalSkeletonTheme direction={direction} mode={mode}>
-          {children}
-        </RoyalSkeletonTheme>
-        <ToastContainer
-          position={isRtl ? 'bottom-right' : 'bottom-left'}
-          rtl={isRtl}
-          autoClose={4500}
-          closeOnClick
-        />
+        <LocalizationProvider dateAdapter={AdapterDayjs} adapterLocale={isRtl ? 'ar' : 'en'}>
+          <CssBaseline />
+          <RoyalSkeletonTheme direction={direction} mode={mode}>
+            {children}
+          </RoyalSkeletonTheme>
+          <ToastContainer
+            position={isRtl ? 'bottom-right' : 'bottom-left'}
+            rtl={isRtl}
+            autoClose={4500}
+            closeOnClick
+          />
+        </LocalizationProvider>
       </ThemeProvider>
     </CacheProvider>
   );

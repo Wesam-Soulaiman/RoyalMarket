@@ -61,6 +61,7 @@ import Skeleton from 'react-loading-skeleton';
 import { toast } from 'react-toastify';
 
 import { flattenCategoryTree } from '@/features/catalog/categories/categoryTree';
+import { DateTimePickerInput } from '@/components/inputs/DateTimePickerInput';
 import { useCurrentUser } from '@/features/auth/useAuth';
 import { hasPermission, resolveMembership, useOrganizationStore } from '@/store/organizationStore';
 
@@ -621,23 +622,21 @@ function RuleDialog({
             </Grid>
           ) : null}
           <Grid size={{ xs: 12, md: 6 }}>
-            <TextField
-              fullWidth
-              type="datetime-local"
+            <DateTimePickerInput
+              name="promotion-starts-at"
               label={t('form.startsAt')}
               value={form.startsAt}
-              onChange={(event) => update('startsAt', event.target.value)}
-              slotProps={{ inputLabel: { shrink: true } }}
+              onChange={(value) => update('startsAt', value)}
+              maxDateTime={form.endsAt}
             />
           </Grid>
           <Grid size={{ xs: 12, md: 6 }}>
-            <TextField
-              fullWidth
-              type="datetime-local"
+            <DateTimePickerInput
+              name="promotion-ends-at"
               label={t('form.endsAt')}
               value={form.endsAt}
-              onChange={(event) => update('endsAt', event.target.value)}
-              slotProps={{ inputLabel: { shrink: true } }}
+              onChange={(value) => update('endsAt', value)}
+              minDateTime={form.startsAt}
             />
           </Grid>
           <Grid size={{ xs: 12, md: 6 }}>

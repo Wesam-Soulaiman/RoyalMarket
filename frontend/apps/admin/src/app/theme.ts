@@ -1,4 +1,5 @@
 import { alpha, createTheme, type Direction, type PaletteMode } from '@mui/material/styles';
+import type {} from '@mui/x-date-pickers/themeAugmentation';
 
 export const colors = {
   teal: '#22B3A4',
@@ -191,6 +192,20 @@ export function createRoyalMarketTheme(direction: Direction, mode: PaletteMode) 
       },
       MuiTextField: {
         defaultProps: { size: 'small', fullWidth: true },
+      },
+      MuiPickersTextField: {
+        defaultProps: { size: 'small', fullWidth: true },
+      },
+      MuiPickersOutlinedInput: {
+        styleOverrides: {
+          root: {
+            borderRadius: 12,
+            backgroundColor: isDark ? 'rgba(255,255,255,.03)' : 'rgba(255,255,255,.9)',
+          },
+          sectionsContainer: {
+            paddingBlock: 12,
+          },
+        },
       },
       MuiMenu: {
         defaultProps: { slotProps: { paper: { elevation: 8 } } },

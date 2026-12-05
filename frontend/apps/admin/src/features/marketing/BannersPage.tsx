@@ -46,6 +46,7 @@ import Skeleton from 'react-loading-skeleton';
 import { toast } from 'react-toastify';
 
 import { useCurrentUser } from '@/features/auth/useAuth';
+import { DateTimePickerInput } from '@/components/inputs/DateTimePickerInput';
 import { flattenCategoryTree } from '@/features/catalog/categories/categoryTree';
 import { hasPermission, resolveMembership, useOrganizationStore } from '@/store/organizationStore';
 
@@ -671,25 +672,23 @@ function BannerDialog({
                   </Grid>
                 ) : null}
                 <Grid size={{ xs: 12, sm: 6 }}>
-                  <TextField
+                  <DateTimePickerInput
+                    name="banner-starts-at"
                     required
-                    fullWidth
-                    type="datetime-local"
                     label={t('form.startsAt')}
                     value={form.startsAt}
-                    onChange={(e) => update('startsAt', e.target.value)}
-                    slotProps={{ inputLabel: { shrink: true } }}
+                    onChange={(value) => update('startsAt', value)}
+                    maxDateTime={form.endsAt}
                   />
                 </Grid>
                 <Grid size={{ xs: 12, sm: 6 }}>
-                  <TextField
+                  <DateTimePickerInput
+                    name="banner-ends-at"
                     required
-                    fullWidth
-                    type="datetime-local"
                     label={t('form.endsAt')}
                     value={form.endsAt}
-                    onChange={(e) => update('endsAt', e.target.value)}
-                    slotProps={{ inputLabel: { shrink: true } }}
+                    onChange={(value) => update('endsAt', value)}
+                    minDateTime={form.startsAt}
                   />
                 </Grid>
                 <Grid size={{ xs: 12, sm: 4 }}>

@@ -44,6 +44,8 @@ import Skeleton from 'react-loading-skeleton';
 import { toast } from 'react-toastify';
 
 import { authQueryKey, useCurrentUser } from '@/features/auth/useAuth';
+import { DatePickerInput } from '@/components/inputs/DatePickerInput';
+import { DateTimePickerInput } from '@/components/inputs/DateTimePickerInput';
 import { hasPermission, resolveMembership, useOrganizationStore } from '@/store/organizationStore';
 
 const PAGE_SIZE = 20;
@@ -411,12 +413,11 @@ function EmployeeFormDialog({
             />
           </Grid>
           <Grid size={{ xs: 12, md: 6 }}>
-            <TextField
-              type="date"
+            <DatePickerInput
+              name="employee-hired-at"
               label={t('hiredAt')}
               value={hiredAt}
-              onChange={(event) => setHiredAt(event.target.value)}
-              slotProps={{ inputLabel: { shrink: true } }}
+              onChange={setHiredAt}
             />
           </Grid>
           <Grid size={{ xs: 12, md: 6 }}>
@@ -554,12 +555,11 @@ function EmployeeRolesDialog({
                     </TextField>
                   </Grid>
                   <Grid size={{ xs: 12, md: 4 }}>
-                    <TextField
-                      type="datetime-local"
+                    <DateTimePickerInput
+                      name="employee-role-expires-at"
                       label={t('expiresAt')}
                       value={expiresAt}
-                      onChange={(event) => setExpiresAt(event.target.value)}
-                      slotProps={{ inputLabel: { shrink: true } }}
+                      onChange={setExpiresAt}
                       helperText={t('expiresAtHint')}
                     />
                   </Grid>

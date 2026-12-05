@@ -48,6 +48,7 @@ import Skeleton from 'react-loading-skeleton';
 import { toast } from 'react-toastify';
 
 import { useCurrentUser } from '@/features/auth/useAuth';
+import { DatePickerInput } from '@/components/inputs/DatePickerInput';
 import { hasPermission, resolveMembership, useOrganizationStore } from '@/store/organizationStore';
 
 const INVENTORY_PAGE_SIZE = 20;
@@ -646,13 +647,12 @@ function SettingsDialog({
             helperText={t('thresholdHint')}
             slotProps={{ htmlInput: { min: 0, step: 0.001 } }}
           />
-          <TextField
-            type="date"
+          <DatePickerInput
+            name="inventory-nearest-expiry-date"
             label={t('nearestExpiryDate')}
             value={expiryDate}
-            onChange={(event) => setExpiryDate(event.target.value)}
+            onChange={setExpiryDate}
             helperText={t('expiryHint')}
-            slotProps={{ inputLabel: { shrink: true } }}
           />
         </Stack>
       </DialogContent>

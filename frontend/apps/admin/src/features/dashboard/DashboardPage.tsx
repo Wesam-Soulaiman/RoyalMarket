@@ -25,7 +25,6 @@ import {
   Grid,
   LinearProgress,
   Stack,
-  TextField,
   ToggleButton,
   ToggleButtonGroup,
   Tooltip,
@@ -47,6 +46,7 @@ import Skeleton from 'react-loading-skeleton';
 import { useNavigate } from 'react-router-dom';
 
 import { posAppUrl } from '@/app/config';
+import { DatePickerInput } from '@/components/inputs/DatePickerInput';
 import { useCurrentUser } from '@/features/auth/useAuth';
 import { hasPermission, resolveMembership, useOrganizationStore } from '@/store/organizationStore';
 
@@ -211,20 +211,20 @@ export default function DashboardPage() {
             </ToggleButtonGroup>
             {period === 'custom' ? (
               <Stack direction="row" spacing={1}>
-                <TextField
-                  type="date"
+                <DatePickerInput
+                  name="dashboard-date-from"
                   label={t('period.from')}
                   value={dateFrom}
-                  onChange={(event) => setDateFrom(event.target.value)}
-                  slotProps={{ inputLabel: { shrink: true } }}
+                  onChange={setDateFrom}
+                  maxDate={dateTo}
                   error={Boolean(dateFrom && dateTo && dateFrom > dateTo)}
                 />
-                <TextField
-                  type="date"
+                <DatePickerInput
+                  name="dashboard-date-to"
                   label={t('period.to')}
                   value={dateTo}
-                  onChange={(event) => setDateTo(event.target.value)}
-                  slotProps={{ inputLabel: { shrink: true } }}
+                  onChange={setDateTo}
+                  minDate={dateFrom}
                   error={Boolean(dateFrom && dateTo && dateFrom > dateTo)}
                 />
               </Stack>

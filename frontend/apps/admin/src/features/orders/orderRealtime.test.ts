@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { buildOrderWebSocketUrl, parseOrderRealtimeEvent } from './orderRealtime';
+import {
+  buildOrderWebSocketUrl,
+  closeWebSocketSafely,
+  parseOrderRealtimeEvent,
+} from './orderRealtime';
 
 describe('order realtime protocol', () => {
   it('builds a same-host websocket URL for development and HTTPS production', () => {
@@ -48,5 +52,46 @@ describe('order realtime protocol', () => {
     expect(parseOrderRealtimeEvent(message)).toEqual(message);
     expect(parseOrderRealtimeEvent({ ...message, version: 2 })).toBeNull();
     expect(parseOrderRealtimeEvent({ type: 'pong' })).toBeNull();
+  });
+
+  it('waits for a connecting socket to open before closing it', () => {
+    const close = vi.fn();
+    const socket = {
+      readyState: WebSocket.CONNECTING,
+      onopen: null,
+      onmessage: vi.fn(),
+      onerror: vi.fn(),
+      onclose: vi.fn(),
+      close,
+    } as unknown as WebSocket;
+
+    closeWebSocketSafely(socket, 'StrictMode cleanup');
+
+    expect(close).not.toHaveBeenCalled();
+    expect(socket.onmessage).toBeNull();
+    expect(socket.onerror).toBeNull();
+    expect(socket.onclose).toBeNull();
+
+    Object.defineProperty(socket, 'readyState', { configurable: true, value: WebSocket.OPEN });
+    socket.onopen?.call(socket, new Event('open'));
+
+    expect(close).toHaveBeenCalledWith(1000, 'StrictMode cleanup');
+  });
+
+  it('closes an open socket immediately', () => {
+    const close = vi.fn();
+    const socket = {
+      readyState: WebSocket.OPEN,
+      onopen: vi.fn(),
+      onmessage: vi.fn(),
+      onerror: vi.fn(),
+      onclose: vi.fn(),
+      close,
+    } as unknown as WebSocket;
+
+    closeWebSocketSafely(socket, 'Client navigation');
+
+    expect(close).toHaveBeenCalledWith(1000, 'Client navigation');
+    expect(socket.onopen).toBeNull();
   });
 });

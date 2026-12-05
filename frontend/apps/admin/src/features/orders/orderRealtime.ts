@@ -70,6 +70,23 @@ export function parseOrderRealtimeEvent(value: unknown): OrderRealtimeEvent | nu
   return value as unknown as OrderRealtimeEvent;
 }
 
+export function closeWebSocketSafely(socket: WebSocket, reason: string): void {
+  socket.onmessage = null;
+  socket.onerror = null;
+  socket.onclose = null;
+
+  if (socket.readyState === WebSocket.CONNECTING) {
+    socket.onopen = () => {
+      socket.onopen = null;
+      if (socket.readyState === WebSocket.OPEN) socket.close(1000, reason);
+    };
+    return;
+  }
+
+  socket.onopen = null;
+  if (socket.readyState === WebSocket.OPEN) socket.close(1000, reason);
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

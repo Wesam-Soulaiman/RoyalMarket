@@ -796,6 +796,14 @@ async function login(page: Page, phoneNumber: string): Promise<void> {
 
 function monitorRuntime(page: Page, failures: string[]): void {
   page.on('pageerror', (error) => failures.push(`pageerror: ${error.message}`));
+  page.on('console', (message) => {
+    if (
+      message.type() === 'error' &&
+      /WebSocket.*closed before the connection is established/i.test(message.text())
+    ) {
+      failures.push(`console: ${message.text()}`);
+    }
+  });
   page.on('response', (response) => {
     if (response.status() >= 500 && response.url().startsWith('http://localhost:')) {
       failures.push(`${response.status()} ${response.request().method()} ${response.url()}`);

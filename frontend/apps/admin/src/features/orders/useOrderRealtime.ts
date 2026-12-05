@@ -6,6 +6,7 @@ import { toast } from 'react-toastify';
 
 import {
   buildOrderWebSocketUrl,
+  closeWebSocketSafely,
   parseOrderRealtimeEvent,
   type OrderRealtimeEvent,
   type OrderRealtimeStatus,
@@ -108,14 +109,20 @@ export function useOrderRealtime({
         return;
       }
       setStatus(reconnectAttempt === 0 ? 'connecting' : 'reconnecting');
+      let nextSocket: WebSocket;
       try {
-        socket = new WebSocket(buildOrderWebSocketUrl(organizationId));
+        nextSocket = new WebSocket(buildOrderWebSocketUrl(organizationId));
       } catch {
         setStatus('polling');
         scheduleReconnect();
         return;
       }
-      socket.onopen = () => {
+      socket = nextSocket;
+      nextSocket.onopen = () => {
+        if (disposed || socket !== nextSocket) {
+          closeWebSocketSafely(nextSocket, 'Superseded connection');
+          return;
+        }
         reconnectAttempt = 0;
         setStatus('connected');
         clearHeartbeat();
@@ -125,7 +132,7 @@ export function useOrderRealtime({
           }
         }, HEARTBEAT_INTERVAL_MS);
       };
-      socket.onmessage = (messageEvent) => {
+      nextSocket.onmessage = (messageEvent) => {
         try {
           const event = parseOrderRealtimeEvent(JSON.parse(String(messageEvent.data)));
           if (event !== null) handleOrderEvent(event);
@@ -133,22 +140,37 @@ export function useOrderRealtime({
           // Ignore unsupported protocol messages such as heartbeat responses.
         }
       };
-      socket.onerror = () => socket?.close();
-      socket.onclose = () => {
+      nextSocket.onerror = () => {
+        setStatus('polling');
+        if (nextSocket.readyState === WebSocket.OPEN) nextSocket.close();
+      };
+      nextSocket.onclose = () => {
+        if (socket !== nextSocket) return;
         clearHeartbeat();
         socket = null;
         scheduleReconnect();
       };
     };
     const reconnectNow = () => {
-      if (disposed || socket?.readyState === WebSocket.OPEN) return;
+      if (
+        disposed ||
+        socket?.readyState === WebSocket.CONNECTING ||
+        socket?.readyState === WebSocket.OPEN
+      ) {
+        return;
+      }
       if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
       reconnectTimer = null;
       connect();
     };
     const handleOffline = () => {
       setStatus('reconnecting');
-      socket?.close();
+      if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+      clearHeartbeat();
+      const currentSocket = socket;
+      socket = null;
+      if (currentSocket !== null) closeWebSocketSafely(currentSocket, 'Browser offline');
     };
 
     window.addEventListener('online', reconnectNow);
@@ -160,10 +182,9 @@ export function useOrderRealtime({
       window.removeEventListener('offline', handleOffline);
       if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
       clearHeartbeat();
-      if (socket !== null) {
-        socket.onclose = null;
-        socket.close(1000, 'Client navigation');
-      }
+      const currentSocket = socket;
+      socket = null;
+      if (currentSocket !== null) closeWebSocketSafely(currentSocket, 'Client navigation');
     };
   }, [enabled, handleOrderEvent, organizationId]);
 

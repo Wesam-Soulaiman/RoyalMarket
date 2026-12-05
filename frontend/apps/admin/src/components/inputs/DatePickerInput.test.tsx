@@ -1,6 +1,6 @@
 import { LocalizationProvider } from '@mui/x-date-pickers';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -19,19 +19,26 @@ function renderWithDateProvider(node: ReactNode) {
 
 describe('shared date picker inputs', () => {
   it('renders the Darb-style accessible date field with its stored value', () => {
-    renderWithDateProvider(
-      <DatePickerInput
-        name="invoice-date"
-        label="Invoice date"
-        value="2026-12-05"
-        onChange={vi.fn()}
-      />,
+    const { container } = renderWithDateProvider(
+      <div id="picker-test-root">
+        <DatePickerInput
+          name="invoice-date"
+          label="Invoice date"
+          value="2026-12-05"
+          onChange={vi.fn()}
+        />
+      </div>,
     );
 
     expect(screen.getByRole('group', { name: 'Invoice date' })).toBeInTheDocument();
     expect(screen.getByRole('spinbutton', { name: 'Month' })).toHaveTextContent('12');
     expect(screen.getByRole('spinbutton', { name: 'Day' })).toHaveTextContent('05');
     expect(screen.getByRole('spinbutton', { name: 'Year' })).toHaveTextContent('2026');
+
+    fireEvent.click(screen.getByLabelText(/Choose date/i));
+
+    expect(container.querySelector('#picker-test-root')).not.toHaveAttribute('aria-hidden');
+    expect(screen.getByRole('grid', { name: /December 2026/i })).toBeInTheDocument();
   });
 
   it('renders a 24-hour date-time field for operational forms', () => {

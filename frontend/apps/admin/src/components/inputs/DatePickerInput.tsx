@@ -1,9 +1,9 @@
-import { DatePicker, type DatePickerProps } from '@mui/x-date-pickers';
+import { DesktopDatePicker, type DesktopDatePickerProps } from '@mui/x-date-pickers';
 import dayjs from 'dayjs';
 import { useState, type ReactNode } from 'react';
 
 type DatePickerInputProps = Omit<
-  DatePickerProps,
+  DesktopDatePickerProps,
   'value' | 'onChange' | 'slotProps' | 'minDate' | 'maxDate'
 > & {
   name: string;
@@ -41,7 +41,7 @@ function DatePickerControl({
   const parsedMaxDate = toPickerValue(maxDate);
 
   return (
-    <DatePicker
+    <DesktopDatePicker
       label={label}
       value={pickerValue}
       {...(parsedMinDate ? { minDate: parsedMinDate } : {})}

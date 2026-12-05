@@ -1,9 +1,9 @@
-import { DateTimePicker, type DateTimePickerProps } from '@mui/x-date-pickers';
+import { DesktopDateTimePicker, type DesktopDateTimePickerProps } from '@mui/x-date-pickers';
 import dayjs from 'dayjs';
 import { useState, type ReactNode } from 'react';
 
 type DateTimePickerInputProps = Omit<
-  DateTimePickerProps,
+  DesktopDateTimePickerProps,
   'value' | 'onChange' | 'slotProps' | 'minDateTime' | 'maxDateTime'
 > & {
   name: string;
@@ -41,7 +41,7 @@ function DateTimePickerControl({
   const parsedMaxDateTime = toPickerValue(maxDateTime);
 
   return (
-    <DateTimePicker
+    <DesktopDateTimePicker
       ampm={false}
       label={label}
       value={pickerValue}

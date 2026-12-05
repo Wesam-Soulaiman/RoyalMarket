@@ -30,8 +30,6 @@ services:
       VITE_FIREBASE_VAPID_KEY: ${VITE_FIREBASE_VAPID_KEY:-}
       VITE_CACHE_DIR: /workspace/node_modules/.vite/customer
       VITE_PROXY_TARGET: http://backend:8000
-    volumes:
-      - customer_node_modules:/workspace/node_modules
     ports:
       - "127.0.0.1:${CUSTOMER_PORT:-5174}:5174"
     develop:
@@ -78,8 +76,6 @@ services:
       VITE_MAP_TILE_ATTRIBUTION: ${VITE_MAP_TILE_ATTRIBUTION:-}
       VITE_CACHE_DIR: /workspace/node_modules/.vite/admin
       VITE_PROXY_TARGET: http://backend:8000
-    volumes:
-      - admin_node_modules:/workspace/node_modules
     ports:
       - "127.0.0.1:${ADMIN_PORT:-5173}:5173"
     develop:
@@ -122,8 +118,6 @@ services:
       VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api/v1}
       VITE_CACHE_DIR: /workspace/node_modules/.vite/pos
       VITE_PROXY_TARGET: http://backend:8000
-    volumes:
-      - pos_node_modules:/workspace/node_modules
     ports:
       - "127.0.0.1:${POS_PORT:-5176}:5175"
     develop:
@@ -268,7 +262,4 @@ services:
       - royalmarket
 
 volumes:
-  admin_node_modules:
-  customer_node_modules:
-  pos_node_modules:
   minio_data:

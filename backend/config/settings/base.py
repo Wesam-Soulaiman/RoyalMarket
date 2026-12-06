@@ -2,6 +2,7 @@ from pathlib import Path
 
 import environ  # type: ignore[import-untyped]
 import structlog
+from django.core.exceptions import ImproperlyConfigured
 from django.utils.translation import gettext_lazy as _
 from structlog.types import Processor
 
@@ -106,6 +107,20 @@ DATABASES = {
 }
 
 REDIS_URL = env("REDIS_URL", default="redis://redis:6379/0")
+CHANNEL_REDIS_SOCKET_TIMEOUT_SECONDS = env.float(
+    "CHANNEL_REDIS_SOCKET_TIMEOUT_SECONDS", default=10.0
+)
+CHANNEL_REDIS_CONNECT_TIMEOUT_SECONDS = env.float(
+    "CHANNEL_REDIS_CONNECT_TIMEOUT_SECONDS", default=5.0
+)
+CHANNEL_REDIS_HEALTH_CHECK_INTERVAL_SECONDS = env.int(
+    "CHANNEL_REDIS_HEALTH_CHECK_INTERVAL_SECONDS", default=30
+)
+if CHANNEL_REDIS_SOCKET_TIMEOUT_SECONDS <= 5:
+    raise ImproperlyConfigured(
+        "CHANNEL_REDIS_SOCKET_TIMEOUT_SECONDS must be greater than the 5-second "
+        "channels-redis blocking receive timeout."
+    )
 REPORT_DASHBOARD_CACHE_TIMEOUT = env.int("REPORT_DASHBOARD_CACHE_TIMEOUT", default=60)
 PROMOTIONS_CACHE_TIMEOUT = env.int("PROMOTIONS_CACHE_TIMEOUT", default=60)
 
@@ -126,7 +141,16 @@ CHANNEL_LAYERS = {
     "default": {
         "BACKEND": "channels_redis.core.RedisChannelLayer",
         "CONFIG": {
-            "hosts": [env("CHANNEL_REDIS_URL", default=REDIS_URL)],
+            "hosts": [
+                {
+                    "address": env("CHANNEL_REDIS_URL", default=REDIS_URL),
+                    # redis-py 8 defaults to the same five seconds used by
+                    # channels-redis BZPOPMIN, which races the server response.
+                    "socket_timeout": CHANNEL_REDIS_SOCKET_TIMEOUT_SECONDS,
+                    "socket_connect_timeout": CHANNEL_REDIS_CONNECT_TIMEOUT_SECONDS,
+                    "health_check_interval": CHANNEL_REDIS_HEALTH_CHECK_INTERVAL_SECONDS,
+                }
+            ],
             "prefix": f"royalmarket:{APP_ENV}:channels",
         },
     }

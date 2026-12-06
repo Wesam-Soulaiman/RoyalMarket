@@ -19,7 +19,6 @@ import {
   DialogTitle,
   Grid,
   InputAdornment,
-  MenuItem,
   Pagination,
   Stack,
   Tab,
@@ -36,6 +35,7 @@ import {
   type DeliveryOrder,
   type DeliveryStatus,
 } from '@royalmarket/api-client';
+import { SearchSelect } from '@royalmarket/ui';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDeferredValue, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -680,18 +680,14 @@ function StatusSelect({
 }) {
   const { t } = useTranslation('delivery');
   return (
-    <TextField
-      select
+    <SearchSelect
       label={t('statusFilter')}
       value={value}
-      onChange={(event) => onChange(event.target.value as DeliveryStatus | 'all')}
-    >
-      {(['all', 'assigned', 'out_for_delivery', 'delivered', 'failed'] as const).map((status) => (
-        <MenuItem key={status} value={status}>
-          {t(`status.${status}`)}
-        </MenuItem>
-      ))}
-    </TextField>
+      options={(['all', 'assigned', 'out_for_delivery', 'delivered', 'failed'] as const).map(
+        (status) => ({ value: status, label: t(`status.${status}`) }),
+      )}
+      onChange={(selectedValue) => onChange(selectedValue as DeliveryStatus | 'all')}
+    />
   );
 }
 
@@ -770,18 +766,16 @@ function AssignDialog({
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <Alert severity="info">{t('assignDialog.message')}</Alert>
-          <TextField
-            select
+          <SearchSelect
             label={t('driver')}
             value={driverId}
-            onChange={(event) => setDriverId(event.target.value)}
-          >
-            {drivers.map((driver) => (
-              <MenuItem key={driver.id} value={driver.id}>
-                {driver.full_name || driver.employee_code} · {driver.employee_code}
-              </MenuItem>
-            ))}
-          </TextField>
+            options={drivers.map((driver) => ({
+              value: driver.id,
+              label: `${driver.full_name || driver.employee_code} · ${driver.employee_code}`,
+              keywords: [driver.full_name, driver.employee_code],
+            }))}
+            onChange={(value) => setDriverId(value ?? '')}
+          />
           {drivers.length === 0 ? (
             <Alert severity="warning">{t('assignDialog.noDrivers')}</Alert>
           ) : null}

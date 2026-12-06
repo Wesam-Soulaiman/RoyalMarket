@@ -11,7 +11,6 @@ import {
   Divider,
   Grid,
   IconButton,
-  MenuItem,
   Stack,
   TextField,
   Typography,
@@ -23,6 +22,7 @@ import {
   type PurchaseInvoiceWritePayload,
   type PurchaseVariantOption,
 } from '@royalmarket/api-client';
+import { SearchSelect } from '@royalmarket/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -197,34 +197,30 @@ export default function PurchaseInvoiceFormDialog({
           )}
           <Grid container spacing={2}>
             <Grid size={{ xs: 12, md: 4 }}>
-              <TextField
-                select
+              <SearchSelect
                 label={t('supplier')}
                 value={supplierId}
-                onChange={(event) => setSupplierId(event.target.value)}
+                options={suppliers.map((supplier) => ({
+                  value: supplier.id,
+                  label: isArabic ? supplier.name_ar : supplier.name_en,
+                  keywords: [supplier.name_ar, supplier.name_en],
+                }))}
+                onChange={(value) => setSupplierId(value ?? '')}
                 required
-              >
-                {suppliers.map((supplier) => (
-                  <MenuItem key={supplier.id} value={supplier.id}>
-                    {isArabic ? supplier.name_ar : supplier.name_en}
-                  </MenuItem>
-                ))}
-              </TextField>
+              />
             </Grid>
             <Grid size={{ xs: 12, md: 4 }}>
-              <TextField
-                select
+              <SearchSelect
                 label={t('warehouse')}
                 value={selectedWarehouseId}
-                onChange={(event) => setWarehouseId(event.target.value)}
+                options={warehouses.map((warehouse) => ({
+                  value: warehouse.id,
+                  label: `${isArabic ? warehouse.name_ar : warehouse.name_en} · ${warehouse.code}`,
+                  keywords: [warehouse.name_ar, warehouse.name_en, warehouse.code],
+                }))}
+                onChange={(value) => setWarehouseId(value ?? '')}
                 required
-              >
-                {warehouses.map((warehouse) => (
-                  <MenuItem key={warehouse.id} value={warehouse.id}>
-                    {isArabic ? warehouse.name_ar : warehouse.name_en} · {warehouse.code}
-                  </MenuItem>
-                ))}
-              </TextField>
+              />
             </Grid>
             <Grid size={{ xs: 12, md: 4 }}>
               <TextField
@@ -356,21 +352,23 @@ function CardLine({
     <Box sx={{ p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 3 }}>
       <Grid container spacing={1.5} sx={{ alignItems: 'center' }}>
         <Grid size={{ xs: 12, lg: 4 }}>
-          <TextField
-            select
+          <SearchSelect
             label={t('productVariant')}
             value={line.variantId}
-            onChange={(event) => onSelectVariant(event.target.value)}
+            options={variants.map((variant) => ({
+              value: variant.id,
+              label: `${isArabic ? variant.product_name_ar : variant.product_name_en} · ${isArabic ? variant.variant_name_ar : variant.variant_name_en}${variant.sku ? ` · ${variant.sku}` : ''}`,
+              keywords: [
+                variant.product_name_ar,
+                variant.product_name_en,
+                variant.variant_name_ar,
+                variant.variant_name_en,
+                variant.sku ?? '',
+              ],
+            }))}
+            onChange={(value) => onSelectVariant(value ?? '')}
             required
-          >
-            {variants.map((variant) => (
-              <MenuItem key={variant.id} value={variant.id}>
-                {isArabic ? variant.product_name_ar : variant.product_name_en} ·{' '}
-                {isArabic ? variant.variant_name_ar : variant.variant_name_en}
-                {variant.sku ? ` · ${variant.sku}` : ''}
-              </MenuItem>
-            ))}
-          </TextField>
+          />
         </Grid>
         <Grid size={{ xs: 6, sm: 3, lg: 1.5 }}>
           <TextField

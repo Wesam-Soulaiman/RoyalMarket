@@ -5,6 +5,7 @@ WORKDIR /workspace
 COPY package.json package-lock.json ./
 COPY apps/pos/package.json apps/pos/package.json
 COPY packages/api-client/package.json packages/api-client/package.json
+COPY packages/ui/package.json packages/ui/package.json
 RUN --mount=type=cache,target=/root/.npm npm ci
 
 FROM dependencies AS development

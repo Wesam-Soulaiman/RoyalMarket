@@ -19,7 +19,6 @@ import {
   IconButton,
   InputAdornment,
   LinearProgress,
-  MenuItem,
   Pagination,
   Stack,
   Tab,
@@ -46,6 +45,7 @@ import {
   type POSSale,
   type POSShift,
 } from '@royalmarket/api-client';
+import { SearchSelect } from '@royalmarket/ui';
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { useDeferredValue, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -626,21 +626,18 @@ function ShiftsSection({
             />
           </Grid>
           <Grid size={{ xs: 12, sm: 4, lg: 2.5 }}>
-            <TextField
-              select
+            <SearchSelect
               label={t('filters.status')}
               value={status}
-              onChange={(event) => {
-                setStatus(event.target.value as typeof status);
+              options={(['all', 'open', 'closed'] as const).map((value) => ({
+                value,
+                label: t(`status.${value}`),
+              }))}
+              onChange={(value) => {
+                setStatus(value as typeof status);
                 setPage(1);
               }}
-            >
-              {(['all', 'open', 'closed'] as const).map((value) => (
-                <MenuItem key={value} value={value}>
-                  {t(`status.${value}`)}
-                </MenuItem>
-              ))}
-            </TextField>
+            />
           </Grid>
           <Grid size={{ xs: 12, sm: 4, lg: 2.25 }}>
             <DatePickerInput
@@ -731,21 +728,17 @@ function SalesSection({ organizationId, locale }: { organizationId: string; loca
             />
           </Grid>
           <Grid size={{ xs: 12, sm: 4, lg: 2.5 }}>
-            <TextField
-              select
+            <SearchSelect
               label={t('filters.status')}
               value={status}
-              onChange={(event) => {
-                setStatus(event.target.value as typeof status);
+              options={(['all', 'completed', 'partially_refunded', 'refunded'] as const).map(
+                (value) => ({ value, label: t(`status.${value}`) }),
+              )}
+              onChange={(value) => {
+                setStatus(value as typeof status);
                 setPage(1);
               }}
-            >
-              {(['all', 'completed', 'partially_refunded', 'refunded'] as const).map((value) => (
-                <MenuItem key={value} value={value}>
-                  {t(`status.${value}`)}
-                </MenuItem>
-              ))}
-            </TextField>
+            />
           </Grid>
           <Grid size={{ xs: 12, sm: 4, lg: 2.25 }}>
             <DatePickerInput

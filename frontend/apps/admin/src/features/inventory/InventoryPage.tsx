@@ -20,7 +20,6 @@ import {
   IconButton,
   InputAdornment,
   LinearProgress,
-  MenuItem,
   Pagination,
   Stack,
   Table,
@@ -34,6 +33,7 @@ import {
   Typography,
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
+import { SearchSelect } from '@royalmarket/ui';
 import {
   inventoryApi,
   normalizeApiError,
@@ -188,38 +188,31 @@ export default function InventoryPage() {
                 />
               </Grid>
               <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-                <TextField
-                  select
+                <SearchSelect
                   label={t('stockStatus')}
                   value={stockStatus}
-                  onChange={(event) => {
-                    setStockStatus(event.target.value as InventoryStockStatus);
+                  options={(['all', 'in_stock', 'low_stock', 'out_of_stock'] as const).map(
+                    (value) => ({ value, label: t(`status.${value}`) }),
+                  )}
+                  onChange={(value) => {
+                    setStockStatus(value as InventoryStockStatus);
                     setPage(1);
                   }}
-                >
-                  {(['all', 'in_stock', 'low_stock', 'out_of_stock'] as const).map((value) => (
-                    <MenuItem key={value} value={value}>
-                      {t(`status.${value}`)}
-                    </MenuItem>
-                  ))}
-                </TextField>
+                />
               </Grid>
               <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-                <TextField
-                  select
+                <SearchSelect
                   label={t('expiryFilter')}
                   value={expiry}
-                  onChange={(event) => {
-                    setExpiry(event.target.value as InventoryExpiryFilter);
+                  options={(['all', 'expired', '7', '15', '30', 'none'] as const).map((value) => ({
+                    value,
+                    label: t(`expiry.${value}`),
+                  }))}
+                  onChange={(value) => {
+                    setExpiry(value as InventoryExpiryFilter);
                     setPage(1);
                   }}
-                >
-                  {(['all', 'expired', '7', '15', '30', 'none'] as const).map((value) => (
-                    <MenuItem key={value} value={value}>
-                      {t(`expiry.${value}`)}
-                    </MenuItem>
-                  ))}
-                </TextField>
+                />
               </Grid>
             </Grid>
 

@@ -20,7 +20,6 @@ import {
   IconButton,
   InputAdornment,
   LinearProgress,
-  MenuItem,
   Pagination,
   Stack,
   TextField,
@@ -34,6 +33,7 @@ import {
   type StockCountSession,
   type StockCountStatus,
 } from '@royalmarket/api-client';
+import { SearchSelect } from '@royalmarket/ui';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDeferredValue, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -181,21 +181,18 @@ export default function StockCountsPage() {
                 />
               </Grid>
               <Grid size={{ xs: 12, md: 4 }}>
-                <TextField
-                  select
+                <SearchSelect
                   label={t('statusFilter')}
                   value={statusFilter}
-                  onChange={(event) => {
-                    setStatusFilter(event.target.value as StockCountStatus | 'all');
+                  options={(['all', 'draft', 'completed', 'cancelled'] as const).map((value) => ({
+                    value,
+                    label: t(`status.${value}`),
+                  }))}
+                  onChange={(value) => {
+                    setStatusFilter(value as StockCountStatus | 'all');
                     setPage(1);
                   }}
-                >
-                  {(['all', 'draft', 'completed', 'cancelled'] as const).map((value) => (
-                    <MenuItem key={value} value={value}>
-                      {t(`status.${value}`)}
-                    </MenuItem>
-                  ))}
-                </TextField>
+                />
               </Grid>
             </Grid>
 

@@ -1,13 +1,14 @@
 import HomeRoundedIcon from '@mui/icons-material/HomeRounded';
 import MyLocationRoundedIcon from '@mui/icons-material/MyLocationRounded';
 import SaveRoundedIcon from '@mui/icons-material/SaveRounded';
-import { Alert, Button, CircularProgress, MenuItem, TextField } from '@mui/material';
+import { Alert, Button, CircularProgress, TextField } from '@mui/material';
 import {
   normalizeApiError,
   storefrontApi,
   type CustomerAddress,
   type StorefrontDeliveryZone,
 } from '@royalmarket/api-client';
+import { SearchSelect } from '@royalmarket/ui';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -126,20 +127,17 @@ export function AddressForm({ initialAddress, zones, onSaved }: AddressFormProps
       </div>
 
       <div className="address-form__fields">
-        <TextField
-          select
-          fullWidth
+        <SearchSelect
           label={t('address.zone')}
           value={zoneId}
-          onChange={(event) => setZoneId(event.target.value)}
+          options={zones.map((zone) => ({
+            value: zone.id,
+            label: language === 'en' ? zone.name_en : zone.name_ar,
+            keywords: [zone.name_ar, zone.name_en],
+          }))}
+          onChange={(value) => setZoneId(value ?? '')}
           disabled={!zones.length}
-        >
-          {zones.map((zone) => (
-            <MenuItem key={zone.id} value={zone.id}>
-              {language === 'en' ? zone.name_en : zone.name_ar}
-            </MenuItem>
-          ))}
-        </TextField>
+        />
         <TextField
           fullWidth
           label={t('address.addressDescription')}

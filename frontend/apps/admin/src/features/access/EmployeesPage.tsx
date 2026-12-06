@@ -21,7 +21,6 @@ import {
   IconButton,
   InputAdornment,
   LinearProgress,
-  MenuItem,
   Pagination,
   Stack,
   Switch,
@@ -30,6 +29,7 @@ import {
   Typography,
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
+import { SearchSelect } from '@royalmarket/ui';
 import {
   accessControlApi,
   normalizeApiError,
@@ -540,19 +540,17 @@ function EmployeeRolesDialog({
               <CardContent>
                 <Grid container spacing={2} sx={{ alignItems: 'center' }}>
                   <Grid size={{ xs: 12, md: 5 }}>
-                    <TextField
-                      select
+                    <SearchSelect
                       label={t('role')}
                       value={roleId}
-                      onChange={(event) => setRoleId(event.target.value)}
+                      options={roleOptions.map((role: AccessRole) => ({
+                        value: role.id,
+                        label: isArabic ? role.name_ar : role.name_en,
+                        keywords: [role.name_ar, role.name_en],
+                      }))}
+                      onChange={(value) => setRoleId(value ?? '')}
                       disabled={rolesQuery.isLoading}
-                    >
-                      {roleOptions.map((role: AccessRole) => (
-                        <MenuItem key={role.id} value={role.id}>
-                          {isArabic ? role.name_ar : role.name_en}
-                        </MenuItem>
-                      ))}
-                    </TextField>
+                    />
                   </Grid>
                   <Grid size={{ xs: 12, md: 4 }}>
                     <DateTimePickerInput

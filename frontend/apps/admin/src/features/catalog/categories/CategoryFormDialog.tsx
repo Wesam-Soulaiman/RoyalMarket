@@ -13,12 +13,12 @@ import {
   DialogContent,
   DialogTitle,
   Grid,
-  MenuItem,
   TextField,
 } from '@mui/material';
+import { SearchSelect } from '@royalmarket/ui';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'react-toastify';
 import { z } from 'zod';
@@ -79,6 +79,7 @@ export default function CategoryFormDialog({
 
   const {
     register,
+    control,
     handleSubmit,
     setError,
     setValue,
@@ -167,22 +168,30 @@ export default function CategoryFormDialog({
             ) : null}
 
             <Grid size={12}>
-              <TextField
-                select
-                label={t('parent')}
-                error={Boolean(errors.parentId)}
-                helperText={errors.parentId?.message}
-                {...register('parentId')}
-              >
-                <MenuItem value="">{t('rootCategory')}</MenuItem>
-                {parentOptions.map(({ category: option, depth }) => (
-                  <MenuItem key={option.id} value={option.id}>
-                    {'— '.repeat(depth)}
-                    {isArabic ? option.name_ar : option.name_en}
-                    {!option.is_active ? ` (${t('hidden')})` : ''}
-                  </MenuItem>
-                ))}
-              </TextField>
+              <Controller
+                name="parentId"
+                control={control}
+                render={({ field }) => (
+                  <SearchSelect
+                    label={t('parent')}
+                    error={Boolean(errors.parentId)}
+                    helperText={errors.parentId?.message}
+                    value={field.value ?? ''}
+                    options={[
+                      { value: '', label: t('rootCategory') },
+                      ...parentOptions.map(({ category: option, depth }) => ({
+                        value: option.id,
+                        label: `${'— '.repeat(depth)}${isArabic ? option.name_ar : option.name_en}${!option.is_active ? ` (${t('hidden')})` : ''}`,
+                        keywords: [option.name_ar, option.name_en],
+                      })),
+                    ]}
+                    onChange={(value) => field.onChange(value ?? '')}
+                    onBlur={field.onBlur}
+                    name={field.name}
+                    inputRef={field.ref}
+                  />
+                )}
+              />
             </Grid>
 
             <Grid size={{ xs: 12, md: 6 }}>
@@ -213,7 +222,7 @@ export default function CategoryFormDialog({
               />
             </Grid>
 
-            <Grid size={{ xs: 12, md: 8 }}>
+            <Grid size={{ xs: 12, md: 6 }}>
               <TextField
                 label={t('slug')}
                 dir="ltr"
@@ -226,7 +235,7 @@ export default function CategoryFormDialog({
                 })}
               />
             </Grid>
-            <Grid size={{ xs: 12, md: 4 }}>
+            <Grid size={{ xs: 12, md: 6 }}>
               <TextField
                 type="number"
                 label={t('sortOrder')}

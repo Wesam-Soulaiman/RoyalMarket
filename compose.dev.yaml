@@ -44,6 +44,10 @@ services:
           path: ./frontend/packages/api-client/src
           target: /workspace/packages/api-client/src
           initial_sync: true
+        - action: sync
+          path: ./frontend/packages/ui/src
+          target: /workspace/packages/ui/src
+          initial_sync: true
         - action: rebuild
           path: ./frontend/package.json
         - action: rebuild
@@ -52,6 +56,8 @@ services:
           path: ./frontend/apps/customer/package.json
         - action: rebuild
           path: ./frontend/packages/api-client/package.json
+        - action: rebuild
+          path: ./frontend/packages/ui/package.json
 
   admin:
     build:
@@ -90,6 +96,10 @@ services:
           path: ./frontend/packages/api-client/src
           target: /workspace/packages/api-client/src
           initial_sync: true
+        - action: sync
+          path: ./frontend/packages/ui/src
+          target: /workspace/packages/ui/src
+          initial_sync: true
         - action: rebuild
           path: ./frontend/package.json
         - action: rebuild
@@ -98,6 +108,8 @@ services:
           path: ./frontend/apps/admin/package.json
         - action: rebuild
           path: ./frontend/packages/api-client/package.json
+        - action: rebuild
+          path: ./frontend/packages/ui/package.json
 
   pos:
     build:
@@ -132,6 +144,10 @@ services:
           path: ./frontend/packages/api-client/src
           target: /workspace/packages/api-client/src
           initial_sync: true
+        - action: sync
+          path: ./frontend/packages/ui/src
+          target: /workspace/packages/ui/src
+          initial_sync: true
         - action: rebuild
           path: ./frontend/package.json
         - action: rebuild
@@ -140,6 +156,8 @@ services:
           path: ./frontend/apps/pos/package.json
         - action: rebuild
           path: ./frontend/packages/api-client/package.json
+        - action: rebuild
+          path: ./frontend/packages/ui/package.json
 
   backend:
     build:

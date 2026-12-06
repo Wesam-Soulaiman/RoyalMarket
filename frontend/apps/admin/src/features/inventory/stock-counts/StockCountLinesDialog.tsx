@@ -14,7 +14,6 @@ import {
   Grid,
   InputAdornment,
   LinearProgress,
-  MenuItem,
   Pagination,
   Stack,
   Table,
@@ -33,6 +32,7 @@ import {
   type StockCountLineUpdatePayload,
   type StockCountSession,
 } from '@royalmarket/api-client';
+import { SearchSelect } from '@royalmarket/ui';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDeferredValue, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -161,23 +161,17 @@ export default function StockCountLinesDialog({
                 />
               </Grid>
               <Grid size={{ xs: 12, md: 4 }}>
-                <TextField
-                  select
+                <SearchSelect
                   label={t('lineStatusLabel')}
                   value={lineStatus}
-                  onChange={(event) => {
-                    setLineStatus(event.target.value as StockCountLineStatus);
+                  options={(['all', 'uncounted', 'counted', 'variance', 'matched'] as const).map(
+                    (value) => ({ value, label: t(`lineStatus.${value}`) }),
+                  )}
+                  onChange={(value) => {
+                    setLineStatus(value as StockCountLineStatus);
                     setPage(1);
                   }}
-                >
-                  {(['all', 'uncounted', 'counted', 'variance', 'matched'] as const).map(
-                    (value) => (
-                      <MenuItem key={value} value={value}>
-                        {t(`lineStatus.${value}`)}
-                      </MenuItem>
-                    ),
-                  )}
-                </TextField>
+                />
               </Grid>
             </Grid>
             {linesQuery.isLoading ? (

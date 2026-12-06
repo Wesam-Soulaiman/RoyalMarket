@@ -39,7 +39,6 @@ import {
   ListItemText,
   Menu,
   MenuItem,
-  Select,
   Stack,
   Tooltip,
   Typography,
@@ -49,6 +48,7 @@ import {
   type SvgIconProps,
 } from '@mui/material';
 import { alpha, type Theme } from '@mui/material/styles';
+import { SearchSelect } from '@royalmarket/ui';
 import { useMemo, useRef, useState, type ElementType, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
@@ -310,18 +310,17 @@ export default function AdminLayout() {
               >
                 {t('currentStore')}
               </Typography>
-              <Select
-                fullWidth
+              <SearchSelect
                 size="small"
+                label={t('currentStore')}
                 value={membership?.organization.id ?? ''}
-                onChange={(event) => selectOrganization(event.target.value)}
-              >
-                {user.employee_memberships.map((item) => (
-                  <MenuItem key={item.organization.id} value={item.organization.id}>
-                    {language === 'ar' ? item.organization.name_ar : item.organization.name_en}
-                  </MenuItem>
-                ))}
-              </Select>
+                options={user.employee_memberships.map((item) => ({
+                  value: item.organization.id,
+                  label: language === 'ar' ? item.organization.name_ar : item.organization.name_en,
+                  keywords: [item.organization.name_ar, item.organization.name_en],
+                }))}
+                onChange={(value) => value && selectOrganization(value)}
+              />
             </>
           )}
         </Box>

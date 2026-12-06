@@ -22,14 +22,10 @@ import {
   DialogContent,
   DialogTitle,
   Divider,
-  FormControl,
   IconButton,
   InputAdornment,
-  InputLabel,
   LinearProgress,
-  MenuItem,
   Paper,
-  Select,
   Skeleton,
   Stack,
   TextField,
@@ -48,6 +44,7 @@ import {
   type POSShift,
   type UserSession,
 } from '@royalmarket/api-client';
+import { SearchSelect } from '@royalmarket/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 
@@ -238,20 +235,17 @@ function OpenShiftPanel({
               if (selectedRegisterId) openShift.mutate();
             }}
           >
-            <FormControl fullWidth size="small">
-              <InputLabel>{tr(language, 'جهاز الكاشير', 'Register')}</InputLabel>
-              <Select
-                value={selectedRegisterId}
-                label={tr(language, 'جهاز الكاشير', 'Register')}
-                onChange={(event) => setRegisterId(event.target.value)}
-              >
-                {registers.data?.map((register) => (
-                  <MenuItem key={register.id} value={register.id}>
-                    {register.code} — {language === 'ar' ? register.name_ar : register.name_en}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
+            <SearchSelect
+              size="small"
+              value={selectedRegisterId}
+              label={tr(language, 'جهاز الكاشير', 'Register')}
+              options={(registers.data ?? []).map((register) => ({
+                value: register.id,
+                label: `${register.code} — ${language === 'ar' ? register.name_ar : register.name_en}`,
+                keywords: [register.code, register.name_ar, register.name_en],
+              }))}
+              onChange={(value) => setRegisterId(value ?? '')}
+            />
             <TextField
               label={tr(language, 'الرصيد الافتتاحي (ل.س)', 'Opening cash (SYP)')}
               type="number"
@@ -905,17 +899,22 @@ function CashMovementDialog({
       <DialogTitle>{tr(language, 'تسجيل حركة صندوق', 'Record cash movement')}</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 0.5 }}>
-          <FormControl fullWidth size="small">
-            <InputLabel>{tr(language, 'نوع الحركة', 'Movement type')}</InputLabel>
-            <Select
-              value={type}
-              label={tr(language, 'نوع الحركة', 'Movement type')}
-              onChange={(event) => setType(event.target.value)}
-            >
-              <MenuItem value="cash_in">{tr(language, 'إدخال نقدي', 'Cash in')}</MenuItem>
-              <MenuItem value="cash_out">{tr(language, 'إخراج نقدي', 'Cash out')}</MenuItem>
-            </Select>
-          </FormControl>
+          <SearchSelect
+            size="small"
+            value={type}
+            label={tr(language, 'نوع الحركة', 'Movement type')}
+            options={[
+              {
+                value: 'cash_in',
+                label: tr(language, 'إدخال نقدي', 'Cash in'),
+              },
+              {
+                value: 'cash_out',
+                label: tr(language, 'إخراج نقدي', 'Cash out'),
+              },
+            ]}
+            onChange={(value) => setType(value as 'cash_in' | 'cash_out')}
+          />
           <TextField
             label={tr(language, 'المبلغ (ل.س)', 'Amount (SYP)')}
             type="number"

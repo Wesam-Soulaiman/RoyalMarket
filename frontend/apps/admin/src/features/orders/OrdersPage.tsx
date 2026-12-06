@@ -24,7 +24,6 @@ import {
   IconButton,
   InputAdornment,
   LinearProgress,
-  MenuItem,
   Pagination,
   Stack,
   Tab,
@@ -39,6 +38,7 @@ import {
   Typography,
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
+import { SearchSelect } from '@royalmarket/ui';
 import {
   normalizeApiError,
   ordersApi,
@@ -266,21 +266,18 @@ export default function OrdersPage() {
                   />
                 </Grid>
                 <Grid size={{ xs: 12, md: 4 }}>
-                  <TextField
-                    select
+                  <SearchSelect
                     label={t('statusFilter')}
                     value={statusFilter}
-                    onChange={(event) => {
-                      setStatusFilter(event.target.value as OrderStatus | 'all');
+                    options={orderStatuses.map((value) => ({
+                      value,
+                      label: t(`status.${value}`),
+                    }))}
+                    onChange={(value) => {
+                      setStatusFilter(value as OrderStatus | 'all');
                       setPage(1);
                     }}
-                  >
-                    {orderStatuses.map((value) => (
-                      <MenuItem key={value} value={value}>
-                        {t(`status.${value}`)}
-                      </MenuItem>
-                    ))}
-                  </TextField>
+                  />
                 </Grid>
               </Grid>
 

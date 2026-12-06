@@ -19,7 +19,6 @@ import {
   IconButton,
   InputAdornment,
   LinearProgress,
-  MenuItem,
   Pagination,
   Paper,
   Stack,
@@ -38,6 +37,7 @@ import {
   type MarketingBannerWritePayload,
   type Product,
 } from '@royalmarket/api-client';
+import { SearchSelect } from '@royalmarket/ui';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDeferredValue, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useDropzone } from 'react-dropzone';
@@ -597,16 +597,10 @@ function BannerDialog({
                   />
                 </Grid>
                 <Grid size={{ xs: 12, sm: 6 }}>
-                  <TextField
-                    select
-                    fullWidth
+                  <SearchSelect
                     label={t('form.targetType')}
                     value={form.targetType}
-                    onChange={(e) =>
-                      update('targetType', e.target.value as MarketingBannerTargetType)
-                    }
-                  >
-                    {(
+                    options={(
                       [
                         'none',
                         'products',
@@ -615,48 +609,38 @@ function BannerDialog({
                         'product',
                         'external',
                       ] as MarketingBannerTargetType[]
-                    ).map((value) => (
-                      <MenuItem key={value} value={value}>
-                        {t(`targets.${value}`)}
-                      </MenuItem>
-                    ))}
-                  </TextField>
+                    ).map((value) => ({ value, label: t(`targets.${value}`) }))}
+                    onChange={(value) => update('targetType', value as MarketingBannerTargetType)}
+                  />
                 </Grid>
                 {form.targetType === 'category' ? (
                   <Grid size={{ xs: 12, sm: 6 }}>
-                    <TextField
+                    <SearchSelect
                       required
-                      select
-                      fullWidth
                       label={t('form.category')}
                       value={form.categoryId}
-                      onChange={(e) => update('categoryId', e.target.value)}
-                    >
-                      {categories.map((item) => (
-                        <MenuItem key={item.category.id} value={item.category.id}>
-                          {'— '.repeat(item.depth)}
-                          {isArabic ? item.category.name_ar : item.category.name_en}
-                        </MenuItem>
-                      ))}
-                    </TextField>
+                      options={categories.map((item) => ({
+                        value: item.category.id,
+                        label: `${'— '.repeat(item.depth)}${isArabic ? item.category.name_ar : item.category.name_en}`,
+                        keywords: [item.category.name_ar, item.category.name_en],
+                      }))}
+                      onChange={(value) => update('categoryId', value ?? '')}
+                    />
                   </Grid>
                 ) : null}
                 {form.targetType === 'product' ? (
                   <Grid size={{ xs: 12, sm: 6 }}>
-                    <TextField
+                    <SearchSelect
                       required
-                      select
-                      fullWidth
                       label={t('form.product')}
                       value={form.productId}
-                      onChange={(e) => update('productId', e.target.value)}
-                    >
-                      {products.map((product: Product) => (
-                        <MenuItem key={product.id} value={product.id}>
-                          {isArabic ? product.name_ar : product.name_en}
-                        </MenuItem>
-                      ))}
-                    </TextField>
+                      options={products.map((product: Product) => ({
+                        value: product.id,
+                        label: isArabic ? product.name_ar : product.name_en,
+                        keywords: [product.name_ar, product.name_en],
+                      }))}
+                      onChange={(value) => update('productId', value ?? '')}
+                    />
                   </Grid>
                 ) : null}
                 {form.targetType === 'external' ? (

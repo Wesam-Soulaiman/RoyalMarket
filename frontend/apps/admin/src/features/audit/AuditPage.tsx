@@ -18,7 +18,6 @@ import {
   IconButton,
   InputAdornment,
   LinearProgress,
-  MenuItem,
   Pagination,
   Stack,
   TextField,
@@ -26,6 +25,7 @@ import {
   Typography,
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
+import { SearchSelect } from '@royalmarket/ui';
 import {
   auditApi,
   normalizeApiError,
@@ -182,22 +182,18 @@ export default function AuditPage() {
               />
             </Grid>
             <Grid size={{ xs: 12, sm: 6, lg: 2 }}>
-              <TextField
-                select
+              <SearchSelect
                 label={t('source')}
                 value={source}
-                onChange={(event) => {
-                  setSource(event.target.value as AuditSource | 'all');
+                options={(['all', 'api', 'admin', 'system', 'worker'] as const).map((value) => ({
+                  value,
+                  label: value === 'all' ? t('allSources') : t(`sources.${value}`),
+                }))}
+                onChange={(value) => {
+                  setSource(value as AuditSource | 'all');
                   setPage(1);
                 }}
-              >
-                <MenuItem value="all">{t('allSources')}</MenuItem>
-                {(['api', 'admin', 'system', 'worker'] as const).map((item) => (
-                  <MenuItem key={item} value={item}>
-                    {t(`sources.${item}`)}
-                  </MenuItem>
-                ))}
-              </TextField>
+              />
             </Grid>
             <Grid size={{ xs: 12, sm: 6, lg: 4 }}>
               <DateTimePickerInput

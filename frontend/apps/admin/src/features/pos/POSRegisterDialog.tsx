@@ -7,7 +7,6 @@ import {
   DialogTitle,
   FormControlLabel,
   Grid,
-  MenuItem,
   Switch,
   TextField,
 } from '@mui/material';
@@ -17,6 +16,7 @@ import {
   type POSRegister,
   type POSRegisterWritePayload,
 } from '@royalmarket/api-client';
+import { SearchSelect } from '@royalmarket/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -131,41 +131,37 @@ export default function POSRegisterDialog({
               />
             </Grid>
             <Grid size={{ xs: 12, md: 6 }}>
-              <TextField
-                select
+              <SearchSelect
                 required
                 label={t('registerForm.branch')}
                 value={branchId}
-                onChange={(event) => {
-                  setBranchId(event.target.value);
+                options={(optionsQuery.data?.branches ?? []).map((branch) => ({
+                  value: branch.id,
+                  label: `${branch.code} — ${branch.name_ar}`,
+                  keywords: [branch.code, branch.name_ar, branch.name_en],
+                }))}
+                onChange={(value) => {
+                  setBranchId(value ?? '');
                   setWarehouseId('');
                 }}
                 error={submitted && !branchId}
                 disabled={optionsQuery.isLoading}
-              >
-                {(optionsQuery.data?.branches ?? []).map((branch) => (
-                  <MenuItem key={branch.id} value={branch.id}>
-                    {branch.code} — {branch.name_ar}
-                  </MenuItem>
-                ))}
-              </TextField>
+              />
             </Grid>
             <Grid size={{ xs: 12, md: 6 }}>
-              <TextField
-                select
+              <SearchSelect
                 required
                 label={t('registerForm.warehouse')}
                 value={warehouseId}
-                onChange={(event) => setWarehouseId(event.target.value)}
+                options={warehouses.map((warehouse) => ({
+                  value: warehouse.id,
+                  label: `${warehouse.code} — ${warehouse.name_ar}`,
+                  keywords: [warehouse.code, warehouse.name_ar, warehouse.name_en],
+                }))}
+                onChange={(value) => setWarehouseId(value ?? '')}
                 error={submitted && !warehouseId}
                 disabled={!branchId || optionsQuery.isLoading}
-              >
-                {warehouses.map((warehouse) => (
-                  <MenuItem key={warehouse.id} value={warehouse.id}>
-                    {warehouse.code} — {warehouse.name_ar}
-                  </MenuItem>
-                ))}
-              </TextField>
+              />
             </Grid>
             <Grid size={{ xs: 12 }}>
               <FormControlLabel

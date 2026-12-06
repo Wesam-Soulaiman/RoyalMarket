@@ -10,7 +10,6 @@ import {
   DialogTitle,
   Divider,
   FormControlLabel,
-  MenuItem,
   Stack,
   TextField,
   Typography,
@@ -21,6 +20,7 @@ import {
   type CustomerOrder,
   type OrderReturnCondition,
 } from '@royalmarket/api-client';
+import { SearchSelect } from '@royalmarket/ui';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -176,24 +176,24 @@ export default function OrderReturnDialog({
                     error={Number(value.quantity) > Number(line.remaining_returnable_quantity)}
                     sx={{ width: { md: 170 } }}
                   />
-                  <TextField
-                    select
+                  <SearchSelect
                     label={t('returns.condition')}
                     value={value.condition}
-                    onChange={(event) =>
+                    options={(['saleable', 'damaged'] as const).map((condition) => ({
+                      value: condition,
+                      label: t(`returns.${condition}`),
+                    }))}
+                    onChange={(condition) =>
                       setValues((current) => ({
                         ...current,
                         [line.id]: {
                           ...value,
-                          condition: event.target.value as OrderReturnCondition,
+                          condition: condition as OrderReturnCondition,
                         },
                       }))
                     }
                     sx={{ width: { md: 210 } }}
-                  >
-                    <MenuItem value="saleable">{t('returns.saleable')}</MenuItem>
-                    <MenuItem value="damaged">{t('returns.damaged')}</MenuItem>
-                  </TextField>
+                  />
                 </Stack>
               );
             })

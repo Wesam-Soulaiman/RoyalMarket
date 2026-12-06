@@ -8,7 +8,6 @@ import {
   DialogContent,
   DialogTitle,
   Grid,
-  MenuItem,
   Stack,
   TextField,
 } from '@mui/material';
@@ -19,6 +18,7 @@ import {
   type StockCountScope,
   type StockCountVariantOption,
 } from '@royalmarket/api-client';
+import { SearchSelect } from '@royalmarket/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDeferredValue, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -135,59 +135,54 @@ export default function StockCountCreateDialog({
               />
             </Grid>
             <Grid size={{ xs: 12, md: 6 }}>
-              <TextField
-                select
+              <SearchSelect
                 label={t('warehouse')}
                 value={selectedWarehouseId}
-                onChange={(event) => {
-                  setWarehouseId(event.target.value);
+                options={warehouses.map((warehouse) => ({
+                  value: warehouse.id,
+                  label: `${isArabic ? warehouse.name_ar : warehouse.name_en} · ${warehouse.code}`,
+                  keywords: [warehouse.name_ar, warehouse.name_en, warehouse.code],
+                }))}
+                onChange={(value) => {
+                  setWarehouseId(value ?? '');
                   setSelectedVariants([]);
                 }}
                 required
-              >
-                {warehouses.map((warehouse) => (
-                  <MenuItem key={warehouse.id} value={warehouse.id}>
-                    {isArabic ? warehouse.name_ar : warehouse.name_en} · {warehouse.code}
-                  </MenuItem>
-                ))}
-              </TextField>
+              />
             </Grid>
             <Grid size={{ xs: 12, md: 6 }}>
-              <TextField
-                select
+              <SearchSelect
                 label={t('scopeLabel')}
                 value={scope}
-                onChange={(event) => {
-                  setScope(event.target.value as StockCountScope);
+                options={(['all', 'category', 'selected'] as const).map((value) => ({
+                  value,
+                  label: t(`scope.${value}`),
+                }))}
+                onChange={(value) => {
+                  setScope(value as StockCountScope);
                   setCategoryId('');
                   setSelectedVariants([]);
                 }}
-              >
-                {(['all', 'category', 'selected'] as const).map((value) => (
-                  <MenuItem key={value} value={value}>
-                    {t(`scope.${value}`)}
-                  </MenuItem>
-                ))}
-              </TextField>
+              />
             </Grid>
             {scope === 'category' ? (
               <Grid size={{ xs: 12, md: 6 }}>
-                <TextField
-                  select
+                <SearchSelect
                   label={t('category')}
                   value={categoryId}
-                  onChange={(event) => setCategoryId(event.target.value)}
+                  options={categories.map((category) => ({
+                    value: category.id,
+                    label: `${category.parent_id ? `${isArabic ? category.parent_name_ar : category.parent_name_en} · ` : ''}${isArabic ? category.name_ar : category.name_en}`,
+                    keywords: [
+                      category.name_ar,
+                      category.name_en,
+                      category.parent_name_ar ?? '',
+                      category.parent_name_en ?? '',
+                    ],
+                  }))}
+                  onChange={(value) => setCategoryId(value ?? '')}
                   required
-                >
-                  {categories.map((category) => (
-                    <MenuItem key={category.id} value={category.id}>
-                      {category.parent_id
-                        ? `${isArabic ? category.parent_name_ar : category.parent_name_en} · `
-                        : ''}
-                      {isArabic ? category.name_ar : category.name_en}
-                    </MenuItem>
-                  ))}
-                </TextField>
+                />
               </Grid>
             ) : null}
             {scope === 'selected' ? (

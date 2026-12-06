@@ -13,7 +13,6 @@ import {
   FormControlLabel,
   Grid,
   IconButton,
-  MenuItem,
   Paper,
   Radio,
   Stack,
@@ -34,6 +33,7 @@ import {
   type ProductVariantWritePayload,
   type ProductWritePayload,
 } from '@royalmarket/api-client';
+import { SearchSelect } from '@royalmarket/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState, type ChangeEvent } from 'react';
 import {
@@ -556,22 +556,22 @@ export default function ProductFormDialog({
                     name="categoryId"
                     control={control}
                     render={({ field }) => (
-                      <TextField
-                        {...field}
-                        select
+                      <SearchSelect
                         label={t('category')}
+                        value={field.value}
+                        options={categories.map(({ category, depth }) => ({
+                          value: category.id,
+                          label: `${'— '.repeat(depth)}${isArabic ? category.name_ar : category.name_en}${!category.is_active ? ` (${t('hidden')})` : ''}`,
+                          keywords: [category.name_ar, category.name_en],
+                        }))}
+                        onChange={(value) => field.onChange(value ?? '')}
+                        onBlur={field.onBlur}
+                        name={field.name}
+                        inputRef={field.ref}
                         disabled={categoryQuery.isLoading}
                         error={Boolean(errors.categoryId)}
                         helperText={errors.categoryId?.message}
-                      >
-                        {categories.map(({ category, depth }) => (
-                          <MenuItem key={category.id} value={category.id}>
-                            {'— '.repeat(depth)}
-                            {isArabic ? category.name_ar : category.name_en}
-                            {!category.is_active ? ` (${t('hidden')})` : ''}
-                          </MenuItem>
-                        ))}
-                      </TextField>
+                      />
                     )}
                   />
                 </Grid>
@@ -580,22 +580,25 @@ export default function ProductFormDialog({
                     name="brandId"
                     control={control}
                     render={({ field }) => (
-                      <TextField
-                        {...field}
-                        select
+                      <SearchSelect
                         label={t('brand')}
+                        value={field.value}
+                        options={[
+                          { value: '', label: t('withoutBrand') },
+                          ...brands.map((brand) => ({
+                            value: brand.id,
+                            label: `${isArabic ? brand.name_ar : brand.name_en}${!brand.is_active ? ` (${t('hidden')})` : ''}`,
+                            keywords: [brand.name_ar, brand.name_en],
+                          })),
+                        ]}
+                        onChange={(value) => field.onChange(value ?? '')}
+                        onBlur={field.onBlur}
+                        name={field.name}
+                        inputRef={field.ref}
                         disabled={brandQuery.isLoading}
                         error={Boolean(errors.brandId)}
                         helperText={errors.brandId?.message}
-                      >
-                        <MenuItem value="">{t('withoutBrand')}</MenuItem>
-                        {brands.map((brand) => (
-                          <MenuItem key={brand.id} value={brand.id}>
-                            {isArabic ? brand.name_ar : brand.name_en}
-                            {!brand.is_active ? ` (${t('hidden')})` : ''}
-                          </MenuItem>
-                        ))}
-                      </TextField>
+                      />
                     )}
                   />
                 </Grid>
@@ -780,48 +783,32 @@ export default function ProductFormDialog({
                                   name={`variants.${index}.optionSelections.${option.code}`}
                                   control={control}
                                   render={({ field: input }) => (
-                                    <TextField
-                                      {...input}
+                                    <SearchSelect
                                       value={input.value ?? ''}
-                                      select
                                       label={`${isArabic ? option.nameAr : option.nameEn}${
                                         option.isRequired ? ' *' : ''
                                       }`}
+                                      options={[
+                                        ...(!option.isRequired
+                                          ? [{ value: '', label: t('noOptionSelection') }]
+                                          : []),
+                                        ...availableValues.map((value) => ({
+                                          value: value.code,
+                                          label: isArabic ? value.nameAr : value.nameEn,
+                                          keywords: [value.nameAr, value.nameEn, value.code],
+                                        })),
+                                      ]}
+                                      onChange={(value) => input.onChange(value ?? '')}
+                                      onBlur={input.onBlur}
+                                      name={input.name}
+                                      inputRef={input.ref}
                                       error={Boolean(
                                         variantErrors?.optionSelections?.[option.code],
                                       )}
                                       helperText={
                                         variantErrors?.optionSelections?.[option.code]?.message
                                       }
-                                    >
-                                      {!option.isRequired ? (
-                                        <MenuItem value="">{t('noOptionSelection')}</MenuItem>
-                                      ) : null}
-                                      {availableValues.map((value) => (
-                                        <MenuItem key={value.id ?? value.code} value={value.code}>
-                                          <Stack
-                                            direction="row"
-                                            spacing={1}
-                                            sx={{ alignItems: 'center' }}
-                                          >
-                                            {value.colorHex ? (
-                                              <Box
-                                                aria-hidden
-                                                sx={{
-                                                  width: 16,
-                                                  height: 16,
-                                                  borderRadius: '50%',
-                                                  bgcolor: value.colorHex,
-                                                  border: '1px solid',
-                                                  borderColor: 'divider',
-                                                }}
-                                              />
-                                            ) : null}
-                                            <span>{isArabic ? value.nameAr : value.nameEn}</span>
-                                          </Stack>
-                                        </MenuItem>
-                                      ))}
-                                    </TextField>
+                                    />
                                   )}
                                 />
                               </Grid>
@@ -832,13 +819,18 @@ export default function ProductFormDialog({
                             name={`variants.${index}.unit`}
                             control={control}
                             render={({ field: input }) => (
-                              <TextField {...input} select label={t('unit')}>
-                                {unitValues.map((unit) => (
-                                  <MenuItem key={unit} value={unit}>
-                                    {t(`units.${unit}`)}
-                                  </MenuItem>
-                                ))}
-                              </TextField>
+                              <SearchSelect
+                                label={t('unit')}
+                                value={input.value}
+                                options={unitValues.map((unit) => ({
+                                  value: unit,
+                                  label: t(`units.${unit}`),
+                                }))}
+                                onChange={input.onChange}
+                                onBlur={input.onBlur}
+                                name={input.name}
+                                inputRef={input.ref}
+                              />
                             )}
                           />
                         </Grid>
@@ -856,13 +848,18 @@ export default function ProductFormDialog({
                             name={`variants.${index}.saleType`}
                             control={control}
                             render={({ field: input }) => (
-                              <TextField {...input} select label={t('saleType')}>
-                                {saleTypeValues.map((saleType) => (
-                                  <MenuItem key={saleType} value={saleType}>
-                                    {t(`saleTypes.${saleType}`)}
-                                  </MenuItem>
-                                ))}
-                              </TextField>
+                              <SearchSelect
+                                label={t('saleType')}
+                                value={input.value}
+                                options={saleTypeValues.map((saleType) => ({
+                                  value: saleType,
+                                  label: t(`saleTypes.${saleType}`),
+                                }))}
+                                onChange={input.onChange}
+                                onBlur={input.onBlur}
+                                name={input.name}
+                                inputRef={input.ref}
+                              />
                             )}
                           />
                         </Grid>
@@ -890,13 +887,18 @@ export default function ProductFormDialog({
                             name={`variants.${index}.saleCurrency`}
                             control={control}
                             render={({ field: input }) => (
-                              <TextField {...input} select label={t('saleCurrency')}>
-                                {currencyValues.map((currency) => (
-                                  <MenuItem key={currency} value={currency}>
-                                    {t(`currencies.${currency}`)}
-                                  </MenuItem>
-                                ))}
-                              </TextField>
+                              <SearchSelect
+                                label={t('saleCurrency')}
+                                value={input.value}
+                                options={currencyValues.map((currency) => ({
+                                  value: currency,
+                                  label: t(`currencies.${currency}`),
+                                }))}
+                                onChange={input.onChange}
+                                onBlur={input.onBlur}
+                                name={input.name}
+                                inputRef={input.ref}
+                              />
                             )}
                           />
                         </Grid>

@@ -23,7 +23,6 @@ import {
   IconButton,
   InputAdornment,
   LinearProgress,
-  MenuItem,
   Pagination,
   Stack,
   Switch,
@@ -33,6 +32,7 @@ import {
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import { catalogApi, normalizeApiError, type Product } from '@royalmarket/api-client';
+import { SearchSelect } from '@royalmarket/ui';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDeferredValue, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -226,42 +226,41 @@ export default function ProductsPage() {
                 />
               </Grid>
               <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-                <TextField
-                  select
+                <SearchSelect
                   label={t('categoryFilter')}
                   value={categoryId}
-                  onChange={(event) => {
-                    setCategoryId(event.target.value);
+                  options={[
+                    { value: '', label: t('allCategories') },
+                    ...categories.map(({ category, depth }) => ({
+                      value: category.id,
+                      label: `${'— '.repeat(depth)}${isArabic ? category.name_ar : category.name_en}`,
+                      keywords: [category.name_ar, category.name_en],
+                    })),
+                  ]}
+                  onChange={(value) => {
+                    setCategoryId(value ?? '');
                     setPage(1);
                   }}
-                >
-                  <MenuItem value="">{t('allCategories')}</MenuItem>
-                  {categories.map(({ category, depth }) => (
-                    <MenuItem key={category.id} value={category.id}>
-                      {'— '.repeat(depth)}
-                      {isArabic ? category.name_ar : category.name_en}
-                    </MenuItem>
-                  ))}
-                </TextField>
+                />
               </Grid>
               <Grid size={{ xs: 12, sm: 6, lg: 2 }}>
-                <TextField
-                  select
+                <SearchSelect
                   label={t('brandFilter')}
                   value={brandId}
-                  onChange={(event) => {
-                    setBrandId(event.target.value);
+                  options={[
+                    { value: '', label: t('allBrands') },
+                    { value: 'none', label: t('withoutBrand') },
+                    ...brands.map((brand) => ({
+                      value: brand.id,
+                      label: isArabic ? brand.name_ar : brand.name_en,
+                      keywords: [brand.name_ar, brand.name_en],
+                    })),
+                  ]}
+                  onChange={(value) => {
+                    setBrandId(value ?? '');
                     setPage(1);
                   }}
-                >
-                  <MenuItem value="">{t('allBrands')}</MenuItem>
-                  <MenuItem value="none">{t('withoutBrand')}</MenuItem>
-                  {brands.map((brand) => (
-                    <MenuItem key={brand.id} value={brand.id}>
-                      {isArabic ? brand.name_ar : brand.name_en}
-                    </MenuItem>
-                  ))}
-                </TextField>
+                />
               </Grid>
               <Grid size={{ xs: 12, lg: 2 }} sx={{ display: 'flex', alignItems: 'center' }}>
                 <FormControlLabel

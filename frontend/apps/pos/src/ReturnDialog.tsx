@@ -10,11 +10,7 @@ import {
   DialogContent,
   DialogTitle,
   Divider,
-  FormControl,
   InputAdornment,
-  InputLabel,
-  MenuItem,
-  Select,
   Skeleton,
   Stack,
   TextField,
@@ -29,6 +25,7 @@ import {
   type POSSaleLine,
   type POSShift,
 } from '@royalmarket/api-client';
+import { SearchSelect } from '@royalmarket/ui';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useMemo, useState, type FormEvent } from 'react';
 
@@ -244,29 +241,34 @@ export function ReturnDialog({
                         },
                       }}
                     />
-                    <FormControl size="small" fullWidth>
-                      <InputLabel>{tr(language, 'حالة المنتج', 'Item condition')}</InputLabel>
-                      <Select
-                        value={selection.condition}
-                        label={tr(language, 'حالة المنتج', 'Item condition')}
-                        onChange={(event) =>
-                          setSelections((current) => ({
-                            ...current,
-                            [line.id]: {
-                              ...selection,
-                              condition: event.target.value,
-                            },
-                          }))
-                        }
-                      >
-                        <MenuItem value="saleable">
-                          {tr(language, 'صالح للبيع — يعاد للمخزون', 'Saleable — restore stock')}
-                        </MenuItem>
-                        <MenuItem value="damaged">
-                          {tr(language, 'تالف — لا يعاد للمخزون', 'Damaged — do not restore')}
-                        </MenuItem>
-                      </Select>
-                    </FormControl>
+                    <SearchSelect
+                      size="small"
+                      value={selection.condition}
+                      label={tr(language, 'حالة المنتج', 'Item condition')}
+                      options={[
+                        {
+                          value: 'saleable',
+                          label: tr(
+                            language,
+                            'صالح للبيع — يعاد للمخزون',
+                            'Saleable — restore stock',
+                          ),
+                        },
+                        {
+                          value: 'damaged',
+                          label: tr(language, 'تالف — لا يعاد للمخزون', 'Damaged — do not restore'),
+                        },
+                      ]}
+                      onChange={(condition) =>
+                        setSelections((current) => ({
+                          ...current,
+                          [line.id]: {
+                            ...selection,
+                            condition: condition as POSReturnCondition,
+                          },
+                        }))
+                      }
+                    />
                     <Typography sx={{ minWidth: 120, textAlign: 'end', fontWeight: 800 }}>
                       {money(estimateLineRefund(line, selection.quantity))} ل.س
                     </Typography>

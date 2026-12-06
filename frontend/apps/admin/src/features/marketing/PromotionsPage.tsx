@@ -9,22 +9,17 @@ import {
   Button,
   Card,
   CardContent,
-  Checkbox,
   Chip,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
-  FormControl,
   FormControlLabel,
   Grid,
   IconButton,
   InputAdornment,
-  InputLabel,
   LinearProgress,
-  MenuItem,
   Pagination,
-  Select,
   Stack,
   Switch,
   Tab,
@@ -53,6 +48,7 @@ import {
   type PromotionWritePayload,
   type PaginatedResponse,
 } from '@royalmarket/api-client';
+import { SearchMultiSelect, SearchSelect } from '@royalmarket/ui';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
 import { useDeferredValue, useMemo, useState } from 'react';
@@ -534,39 +530,31 @@ function RuleDialog({
             />
           </Grid>
           <Grid size={{ xs: 12, md: 4 }}>
-            <FormControl fullWidth>
-              <InputLabel>{t('form.discountType')}</InputLabel>
-              <Select
-                value={form.discountType}
-                label={t('form.discountType')}
-                onChange={(event) => update('discountType', event.target.value)}
-              >
-                <MenuItem value="percentage">{t('type.percentage')}</MenuItem>
-                <MenuItem value="fixed_amount">{t('type.fixed_amount')}</MenuItem>
-                {kind === 'promotion' ? (
-                  <MenuItem value="buy_x_get_y">{t('type.buy_x_get_y')}</MenuItem>
-                ) : null}
-              </Select>
-            </FormControl>
+            <SearchSelect
+              value={form.discountType}
+              label={t('form.discountType')}
+              options={(kind === 'promotion'
+                ? ['percentage', 'fixed_amount', 'buy_x_get_y']
+                : ['percentage', 'fixed_amount']
+              ).map((value) => ({
+                value: value as DiscountType,
+                label: t(`type.${value}`),
+              }))}
+              onChange={(value) => update('discountType', value as DiscountType)}
+            />
           </Grid>
           <Grid size={{ xs: 12, md: 4 }}>
-            <FormControl fullWidth>
-              <InputLabel>{t('form.scope')}</InputLabel>
-              <Select
-                value={form.scope}
-                label={t('form.scope')}
-                onChange={(event) => {
-                  update('scope', event.target.value);
-                  update('targetIds', []);
-                }}
-              >
-                {(['order', 'category', 'product', 'variant'] as DiscountScope[]).map((scope) => (
-                  <MenuItem key={scope} value={scope}>
-                    {t(`scope.${scope}`)}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
+            <SearchSelect
+              value={form.scope}
+              label={t('form.scope')}
+              options={(['order', 'category', 'product', 'variant'] as DiscountScope[]).map(
+                (scope) => ({ value: scope, label: t(`scope.${scope}`) }),
+              )}
+              onChange={(value) => {
+                update('scope', value as DiscountScope);
+                update('targetIds', []);
+              }}
+            />
           </Grid>
           {form.discountType === 'buy_x_get_y' ? (
             <>
@@ -602,23 +590,15 @@ function RuleDialog({
           )}
           {form.scope !== 'order' ? (
             <Grid size={{ xs: 12 }}>
-              <FormControl fullWidth>
-                <InputLabel>{t('form.targets')}</InputLabel>
-                <Select
-                  multiple
-                  value={form.targetIds}
-                  label={t('form.targets')}
-                  onChange={(event) => update('targetIds', event.target.value as string[])}
-                  renderValue={(selected) => t('form.selectedTargets', { count: selected.length })}
-                >
-                  {targetOptions.map((option) => (
-                    <MenuItem key={option.id} value={option.id}>
-                      <Checkbox checked={form.targetIds.includes(option.id)} />
-                      {option.label}
-                    </MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
+              <SearchMultiSelect
+                value={form.targetIds}
+                label={t('form.targets')}
+                options={targetOptions.map((option) => ({
+                  value: option.id,
+                  label: option.label,
+                }))}
+                onChange={(value) => update('targetIds', value)}
+              />
             </Grid>
           ) : null}
           <Grid size={{ xs: 12, md: 6 }}>

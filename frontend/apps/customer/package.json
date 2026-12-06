@@ -18,6 +18,7 @@
     "@mui/icons-material": "9.6.0",
     "@mui/material": "9.6.0",
     "@royalmarket/api-client": "*",
+    "@royalmarket/ui": "*",
     "@tanstack/react-query": "5.108.4",
     "@firebase/app": "0.16.7",
     "@firebase/messaging": "0.13.3",

@@ -56,6 +56,9 @@ import {
   flattenCategoryTree,
 } from '@/features/catalog/categories/categoryTree';
 import { productQueryKey } from '@/features/catalog/products/productList';
+import { productImagesQueryKey } from '@/features/catalog/products/productImages';
+import { uploadPendingProductImages } from '@/features/catalog/products/productImageUpload';
+import { PendingProductImagesEditor } from '@/features/catalog/products/PendingProductImagesEditor';
 import { ProductColorPickerField } from '@/features/catalog/products/ProductColorPickerField';
 import { ProductImagesEditor } from '@/features/catalog/products/ProductImagesEditor';
 
@@ -370,6 +373,8 @@ export default function ProductFormDialog({
   const { t, i18n } = useTranslation('products');
   const queryClient = useQueryClient();
   const [isSlugAutomatic, setIsSlugAutomatic] = useState(!product);
+  const [persistedProduct, setPersistedProduct] = useState<Product | undefined>(product);
+  const [pendingImages, setPendingImages] = useState<File[]>([]);
   const isArabic = i18n.resolvedLanguage !== 'en';
   const schema = useMemo(() => buildSchema(t), [t]);
   const {
@@ -393,8 +398,11 @@ export default function ProductFormDialog({
   const options = useWatch({ control, name: 'options' });
 
   const categoryQuery = useQuery({
-    queryKey: [...categoryTreeQueryKey(organizationId), { includeInactive: Boolean(product) }],
-    queryFn: () => catalogApi.getCategoryTree(organizationId, Boolean(product)),
+    queryKey: [
+      ...categoryTreeQueryKey(organizationId),
+      { includeInactive: Boolean(persistedProduct) },
+    ],
+    queryFn: () => catalogApi.getCategoryTree(organizationId, Boolean(persistedProduct)),
     enabled: Boolean(organizationId),
   });
   const brandQuery = useQuery({
@@ -403,14 +411,14 @@ export default function ProductFormDialog({
     enabled: Boolean(organizationId),
   });
   const categories = flattenCategoryTree(categoryQuery.data ?? []).filter(
-    ({ category }) => category.is_active || category.id === product?.category.id,
+    ({ category }) => category.is_active || category.id === persistedProduct?.category.id,
   );
   const brands = (brandQuery.data?.results ?? []).filter(
-    (brand) => brand.is_active || brand.id === product?.brand?.id,
+    (brand) => brand.is_active || brand.id === persistedProduct?.brand?.id,
   );
 
   const mutation = useMutation({
-    mutationFn: (values: ProductFormValues) => {
+    mutationFn: async (values: ProductFormValues) => {
       const optionPayload: ProductOptionWritePayload[] = values.options.map((option) => ({
         ...(option.id ? { id: option.id } : {}),
         code: option.code.trim(),
@@ -463,13 +471,35 @@ export default function ProductFormDialog({
         options: optionPayload,
         variants: variantPayload,
       };
-      return product
-        ? catalogApi.updateProduct(organizationId, product.id, payload)
-        : catalogApi.createProduct(organizationId, payload);
+      const wasCreated = !persistedProduct;
+      const savedProduct = persistedProduct
+        ? await catalogApi.updateProduct(organizationId, persistedProduct.id, payload)
+        : await catalogApi.createProduct(organizationId, payload);
+      const imageResult = await uploadPendingProductImages(
+        organizationId,
+        savedProduct,
+        pendingImages,
+      );
+      return { ...imageResult, wasCreated };
     },
-    onSuccess: async () => {
+    onSuccess: async (result) => {
+      queryClient.setQueryData(
+        productImagesQueryKey(organizationId, result.product.id),
+        result.product.images,
+      );
       await queryClient.invalidateQueries({ queryKey: productQueryKey(organizationId) });
-      toast.success(t(product ? 'updateSuccess' : 'createSuccess'));
+      if (result.failedFiles.length > 0) {
+        setPersistedProduct(result.product);
+        setPendingImages(result.failedFiles);
+        toast.error(
+          t('images.partialUploadError', {
+            uploaded: result.uploadedCount,
+            failed: result.failedFiles.length,
+          }),
+        );
+        return;
+      }
+      toast.success(t(result.wasCreated ? 'createSuccess' : 'updateSuccess'));
       onClose();
     },
     onError: (error) => {
@@ -514,7 +544,7 @@ export default function ProductFormDialog({
 
   return (
     <Dialog open fullWidth maxWidth="lg" onClose={mutation.isPending ? undefined : onClose}>
-      <DialogTitle>{t(product ? 'editProduct' : 'addProduct')}</DialogTitle>
+      <DialogTitle>{t(persistedProduct ? 'editProduct' : 'addProduct')}</DialogTitle>
       <form onSubmit={(event) => void submit(event)} noValidate>
         <DialogContent dividers>
           <Stack spacing={3}>
@@ -643,10 +673,15 @@ export default function ProductFormDialog({
             </Box>
 
             <Divider />
-            {product ? (
-              <ProductImagesEditor organizationId={organizationId} product={product} />
+            {persistedProduct && pendingImages.length === 0 ? (
+              <ProductImagesEditor organizationId={organizationId} product={persistedProduct} />
             ) : (
-              <Alert severity="info">{t('images.saveFirst')}</Alert>
+              <PendingProductImagesEditor
+                files={pendingImages}
+                onChange={setPendingImages}
+                disabled={mutation.isPending}
+                retryMode={Boolean(persistedProduct)}
+              />
             )}
 
             <Divider />

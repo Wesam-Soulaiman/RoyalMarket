@@ -1,5 +1,6 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { createTheme, ThemeProvider } from '@mui/material/styles';
 import { SearchMultiSelect, SearchSelect } from '@royalmarket/ui';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -25,6 +26,7 @@ describe('SearchSelect', () => {
     );
 
     const input = screen.getByRole('combobox', { name: 'القسم' });
+    expect(input.closest('.MuiInputBase-root')).toHaveStyle({ height: '56px' });
     await user.click(input);
     await user.clear(input);
     await user.type(input, 'Lemon');
@@ -53,10 +55,37 @@ describe('SearchSelect', () => {
 
     render(<Example />);
     const input = screen.getByLabelText('المنتجات');
+    expect(input.closest('.MuiInputBase-root')).toHaveStyle({
+      height: '56px',
+      flexWrap: 'nowrap',
+    });
     await user.type(input, 'Dish soap');
     await user.click(await screen.findByRole('option', { name: 'سائل جلي' }));
     await user.keyboard('{Escape}');
 
     expect(screen.getByText('سائل جلي')).toBeInTheDocument();
+  });
+
+  it('inherits the TextField size configured by the application theme', () => {
+    const compactTheme = createTheme({
+      components: {
+        MuiTextField: { defaultProps: { size: 'small' } },
+      },
+    });
+
+    render(
+      <ThemeProvider theme={compactTheme}>
+        <SearchSelect
+          label="القسم"
+          value="category"
+          options={[{ value: 'category', label: 'المنظفات' }]}
+          onChange={vi.fn()}
+        />
+      </ThemeProvider>,
+    );
+
+    expect(
+      screen.getByRole('combobox', { name: 'القسم' }).closest('.MuiInputBase-root'),
+    ).toHaveStyle({ height: '40px' });
   });
 });

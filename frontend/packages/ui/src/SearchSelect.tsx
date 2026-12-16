@@ -5,6 +5,7 @@ import {
   type SxProps,
   type Theme,
 } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import type { ReactNode, Ref } from 'react';
 
 export interface SearchSelectOption<T extends string | number = string> {
@@ -55,7 +56,7 @@ export function SearchSelect<T extends string | number>({
   disabled = false,
   readOnly = false,
   autoFocus = false,
-  size = 'medium',
+  size,
   loading = false,
   loadingText,
   onBlur,
@@ -64,10 +65,12 @@ export function SearchSelect<T extends string | number>({
 }: SearchSelectProps<T>) {
   const selectedOption = options.find((option) => Object.is(option.value, value)) ?? null;
   const text = getInterfaceText();
+  const effectiveSize = useSearchFieldSize(size);
 
   return (
     <Autocomplete
       fullWidth
+      size={effectiveSize}
       options={options}
       value={selectedOption}
       disableClearable={disableClearable}
@@ -96,8 +99,9 @@ export function SearchSelect<T extends string | number>({
           error={error}
           required={required}
           autoFocus={autoFocus}
-          size={size}
+          size={effectiveSize}
           inputRef={inputRef}
+          sx={searchFieldSx(effectiveSize, false)}
         />
       )}
     />
@@ -127,7 +131,7 @@ export function SearchMultiSelect<T extends string | number>({
   disabled = false,
   readOnly = false,
   autoFocus = false,
-  size = 'medium',
+  size,
   loading = false,
   loadingText,
   onBlur,
@@ -138,11 +142,13 @@ export function SearchMultiSelect<T extends string | number>({
     value.some((selectedValue) => Object.is(option.value, selectedValue)),
   );
   const text = getInterfaceText();
+  const effectiveSize = useSearchFieldSize(size);
 
   return (
     <Autocomplete
       multiple
       fullWidth
+      size={effectiveSize}
       disableCloseOnSelect
       options={options}
       value={selectedOptions}
@@ -172,8 +178,9 @@ export function SearchMultiSelect<T extends string | number>({
           error={error}
           required={required}
           autoFocus={autoFocus}
-          size={size}
+          size={effectiveSize}
           inputRef={inputRef}
+          sx={searchFieldSx(effectiveSize, true)}
         />
       )}
     />
@@ -185,6 +192,36 @@ function createSearchFilter<T extends string | number>() {
     stringify: (option) => [option.label, ...(option.keywords ?? [])].join(' '),
     trim: true,
   });
+}
+
+function useSearchFieldSize(size?: 'small' | 'medium'): 'small' | 'medium' {
+  const theme = useTheme();
+  return size ?? theme.components?.MuiTextField?.defaultProps?.size ?? 'medium';
+}
+
+function searchFieldSx(size: 'small' | 'medium', multiple: boolean): SxProps<Theme> {
+  const height = size === 'small' ? 40 : 56;
+
+  return {
+    '& .MuiInputBase-root': {
+      height,
+      minHeight: height,
+      ...(multiple
+        ? {
+            flexWrap: 'nowrap',
+            overflow: 'hidden',
+          }
+        : {}),
+    },
+    ...(multiple
+      ? {
+          '& .MuiAutocomplete-tag': {
+            flexShrink: 1,
+            maxWidth: '40%',
+          },
+        }
+      : {}),
+  };
 }
 
 function getInterfaceText() {

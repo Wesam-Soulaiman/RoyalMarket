@@ -58,11 +58,14 @@ def test_seed_audit_is_idempotent() -> None:
     call_command("seed_audit", stdout=StringIO())
     call_command("seed_audit", stdout=StringIO())
 
-    assert AuditLog.objects.filter(
-        organization=store.organization,
-        action="system.audit.demo_created",
-        resource_id="royalmarket-audit-demo",
-    ).count() == 1
+    assert (
+        AuditLog.objects.filter(
+            organization=store.organization,
+            action="system.audit.demo_created",
+            resource_id="royalmarket-audit-demo",
+        ).count()
+        == 1
+    )
 
 
 @pytest.mark.django_db

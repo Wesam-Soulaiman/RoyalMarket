@@ -58,3 +58,8 @@ temp/
 
 # Local integration reference projects
 /SMS_OTP/
+
+# Legacy generated prototypes kept locally only
+/docs/wasim-market-prototype/
+/docs/wasim-market-site-checkout/
+/docs/wasim-market-site*.tar.gz

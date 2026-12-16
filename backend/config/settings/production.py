@@ -65,10 +65,6 @@ if STORAGE_BACKEND not in {"filesystem", "s3"}:  # noqa: F405
 if STORAGE_BACKEND == "s3":  # noqa: F405
     _reject_placeholder("S3_BUCKET_NAME", S3_BUCKET_NAME)  # noqa: F405
     if bool(S3_ACCESS_KEY) != bool(S3_SECRET_KEY):  # noqa: F405
-        raise ImproperlyConfigured(
-            "S3_ACCESS_KEY and S3_SECRET_KEY must be configured together."
-        )
+        raise ImproperlyConfigured("S3_ACCESS_KEY and S3_SECRET_KEY must be configured together.")
     if S3_ENDPOINT_URL and not S3_PUBLIC_BASE_URL:  # noqa: F405
-        raise ImproperlyConfigured(
-            "S3_PUBLIC_BASE_URL is required with a custom S3_ENDPOINT_URL."
-        )
+        raise ImproperlyConfigured("S3_PUBLIC_BASE_URL is required with a custom S3_ENDPOINT_URL.")

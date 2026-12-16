@@ -24,9 +24,7 @@ class AuditLogListView(OrganizationAPIView):
         filters = AuditLogFilterSerializer(data=request.query_params)
         filters.is_valid(raise_exception=True)
         values = filters.validated_data
-        logs = AuditLog.objects.filter(organization=self.organization).select_related(
-            "actor__user"
-        )
+        logs = AuditLog.objects.filter(organization=self.organization).select_related("actor__user")
 
         search = str(values.get("search", "")).strip()
         if search:

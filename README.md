@@ -1,103 +1,130 @@
 # RoyalMarket
 
-نظام متكامل لإدارة وتشغيل سوبر ماركت، يشمل المتجر الإلكتروني، لوحة الإدارة، المنتجات والمخزون والمشتريات، الطلبات والتوصيل، العروض، التقارير ونظام الكاشير.
+منصة Full Stack لإدارة وتشغيل متجر تجزئة: متجر إلكتروني، لوحة إدارة، مخزون ومشتريات، طلبات وتوصيل، عروض وتقارير، ونظام نقاط بيع.
 
-## حالة المشروع
+`Django REST Framework · React · TypeScript · PostgreSQL · Redis · Docker`
 
-اكتمل البناء الوظيفي الأساسي لـ `Online MVP`، ويجري حاليًا تنفيذ مرحلة الاختبار وتجهيز الإطلاق الأول. تعمل دورة الطلب من متجر الزبون حتى التجهيز والفاتورة والتوصيل والتحصيل عبر Docker.
+> المشروع قيد التطوير قبل الإطلاق الإنتاجي. النواة التشغيلية مكتملة وقابلة للتجربة محليًا، بينما تكامل أجهزة الكاشير الفعلية وبيانات SMS وFirebase الإنتاجية مؤجلة حتى تتوفر الأجهزة والمفاتيح.
 
-سيتم إطلاق المتجر الإلكتروني أولًا، ثم إضافة نظام الكاشير، مع بناء النظام منذ البداية بطريقة قابلة للتوسع والتحول مستقبلًا إلى SaaS.
+## لماذا هذا المشروع؟
 
-## مكونات النظام
+بُني RoyalMarket لنطاق متجر واحد وفرع ومستودع واحد في الإصدار الأول، مع عزل البيانات منذ البداية حسب `Organization` حتى يمكن توسيعه لاحقًا إلى نظام SaaS متعدد المستأجرين دون إعادة بناء النواة.
 
-- تطبيق الزبون PWA.
-- لوحة إدارة السوبر ماركت.
-- واجهة موظف التوصيل.
-- نظام الكاشير POS.
-- Backend مركزي.
-- قاعدة بيانات ومخزون موحدان.
+أهم الجوانب الهندسية:
 
-## التقنيات الأساسية
+- Modular Monolith بوحدات أعمال مستقلة وREST API وWebSocket للأحداث الفورية.
+- أدوار وصلاحيات ديناميكية بالكامل بدل الاعتماد على أسماء أدوار ثابتة.
+- معاملات ذرية وحجز مخزون وIdempotency لحماية الطلبات والمبيعات من التكرار والتزامن.
+- سجل نشاط للعمليات الحساسة وعزل كامل للبيانات حسب المؤسسة.
+- معالجة صور غير متزامنة، وتحويل WebP، وأحجام متعددة، وlazy loading.
+- Pagination وفهارس قاعدة بيانات وRedis caching في المسارات المناسبة.
+- واجهات عربية وإنجليزية مع RTL، وSkeleton loading، وتصميم متجاوب.
+- اختبارات Backend وFrontend وEnd-to-End، وإعداد إنتاج عبر Docker وCaddy وHTTPS.
 
-### Backend
+## التطبيقات
 
-- Python 3.13
-- Django 5.2 LTS
-- Django REST Framework
-- PostgreSQL 18
-- Redis
-- Celery وCelery Beat
-- Django Channels
-- Uvicorn
+| التطبيق | الوظيفة | رابط التطوير |
+| --- | --- | --- |
+| Admin | لوحة الإدارة والتقارير والتشغيل | `http://localhost:5173` |
+| Customer | متجر الزبون PWA | `http://localhost:5174` |
+| POS | الكاشير والورديات والمرتجعات | `http://localhost:5176` |
+| Backend | REST API وWebSocket وOpenAPI | `http://localhost:8000` |
 
-### Frontend
-
-- React
-- TypeScript
-- Vite
-- Material UI
-- TanStack React Query
-- React Hook Form وZod
-- Zustand
-- i18next
-- Leaflet
-- PWA
-
-### Infrastructure
-
-- Docker
-- Docker Compose
-- Caddy 2.11.9 للـ Reverse Proxy العام وHTTPS التلقائي
-- Nginx لتقديم تطبيقات React الثابتة داخل الحاويات
-- Silo محليًا بواجهة S3/MinIO-compatible، مع دعم أي S3-compatible storage في الإنتاج
-- Firebase Cloud Messaging
+واجهة السائق جزء من تدفق التوصيل الحالي، وتعمل على الطلبات المسندة وموقع الجهاز عبر Leaflet/OpenStreetMap.
 
 ## البنية المعمارية
 
-يعتمد المشروع بنية Modular Monolith مقسمة إلى وحدات أعمال مستقلة، مع REST API وWebSocket للأحداث الفورية.
+```mermaid
+flowchart LR
+    A[Admin React] --> API[Django REST API]
+    C[Customer PWA] --> API
+    P[POS React] --> API
+    D[Driver UI] --> API
+    A <--> WS[Django Channels]
+    API --> PG[(PostgreSQL)]
+    API --> R[(Redis)]
+    API --> S[(S3-compatible storage)]
+    W[Celery Worker] --> PG
+    W --> R
+    W --> S
+```
 
-يدعم التصميم في الإصدار الأول:
+يعتمد Backend بنية Modular Monolith، والوحدات الأساسية موجودة تحت [`backend/apps`](backend/apps): الحسابات، المؤسسات، الصلاحيات، الكتالوج، المخزون، المشتريات، الطلبات، التوصيل، العروض، التقارير، الإشعارات والكاشير.
 
-- مؤسسة واحدة.
-- فرعًا واحدًا.
-- مستودعًا واحدًا.
+## المزايا المنفذة
 
-مع إبقاء البيانات معزولة حسب المؤسسة تمهيدًا للتحول إلى SaaS.
+- منتجات ومتغيرات وSKU وباركود ووحدات وبيع بالقطعة أو الوزن.
+- أقسام متداخلة غير محدودة العمق وعلامات تجارية وصور متعددة للمنتج.
+- استيراد Excel وتحديث جماعي للأسعار والكميات مع تحقق ومعاينة قبل التطبيق.
+- مخزون متاح ومحجوز، حركات، جرد وتسويات، صلاحيات وتنبيهات نفاد وصلاحية.
+- موردون وفواتير شراء واستلام مخزون وتتبّع مبالغ مستحقة.
+- دورة طلب كاملة: إنشاء، قبول، تجهيز، وزن فعلي، فاتورة، إسناد وتوصيل وتحصيل.
+- مناطق توصيل ورسوم وحد أدنى وإعفاء من الرسم حسب المنطقة.
+- عروض وكوبونات وبانرات مجدولة مع قواعد خصم محسوبة من الخادم.
+- مرتجعات واسترداد للطلبات الإلكترونية ولنقاط البيع.
+- تقارير تشغيلية ومبيعات ومخزون ومشتريات وربح تقديري وتصدير Excel/PDF.
+- POS: ورديات، صندوق، باركود، بيع، فاتورة حرارية ومرتجعات.
+- تسجيل برقم الهاتف وكلمة مرور، مع OTP للتفعيل واستعادة كلمة المرور.
+- Push Notifications جاهزة للربط بمفاتيح Firebase الحقيقية.
 
-## الوثائق
+التفاصيل الدقيقة وحالة كل وحدة موجودة في [حالة التنفيذ](docs/CURRENT_IMPLEMENTATION_STATUS.md).
 
-- [المتطلبات الوظيفية](docs/REQUIREMENTS.md)
-- [المتطلبات غير الوظيفية](docs/NON_FUNCTIONAL_REQUIREMENTS.md)
-- [تقنيات Backend](docs/BACKEND_TECH_STACK.md)
-- [تقنيات Frontend](docs/FRONTEND_TECH_STACK.md)
-- [معايير الكود](docs/CODING_STANDARDS.md)
-- [خارطة التنفيذ](docs/IMPLEMENTATION_ROADMAP.md)
-- [تجهيز ونشر بيئة الإنتاج](docs/PRODUCTION_DEPLOYMENT.md)
-- [Prototype](docs/Prototype_main.html)
+## التقنيات
+
+### Backend
+
+- Python 3.13، Django 5.2 LTS، Django REST Framework
+- PostgreSQL 18، Redis، Celery، Django Channels، Uvicorn
+- uv، Ruff، mypy، pytest، drf-spectacular
+
+### Frontend
+
+- React 19، TypeScript، Vite، npm workspaces
+- Material UI، TanStack Query، React Hook Form، Zod، Zustand
+- i18next، Leaflet، PWA، Vitest، Testing Library، Playwright
+
+### Infrastructure
+
+- Docker وDocker Compose
+- Caddy للـ reverse proxy وHTTPS، وNginx للواجهات الثابتة
+- تخزين محلي أو S3-compatible للوسائط
+- GitHub Actions للتحقق الآلي من Backend وFrontend
 
 ## تشغيل بيئة التطوير
 
-بعد تجهيز ملف `.env`، تشغل الخدمات ولوحة الإدارة بالأمر التالي من جذر المشروع:
+المتطلبات: Git، Docker وDocker Compose.
+
+```powershell
+Copy-Item .env.example .env
+docker compose -f compose.yaml -f compose.dev.yaml up -d --build
+docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py migrate
+docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen python manage.py bootstrap_store
+```
+
+لتعبئة بيانات عرض محلية قابلة لإعادة التشغيل بأمان، اتبع [دليل Seeders](docs/SEEDING.md). لا تستخدم حسابات أو كلمات مرور الاختبار في الإنتاج.
+
+يمكن تشغيل البيئة مع المزامنة التلقائية عبر:
 
 ```powershell
 docker compose -f compose.yaml -f compose.dev.yaml up --watch
 ```
 
-تستخدم بيئة التطوير **Docker Compose Watch** لمزامنة تغييرات `frontend` و`backend` إلى نظام ملفات الحاويات بدل ربط مجلدات Windows مباشرة. هذا يحافظ على Hot Reload ويتجنب أخطاء `EIO` واختلاف ملفات `node_modules` بين Windows وLinux. عند الرغبة بالتشغيل في الخلفية دون المراقبة يمكن استخدام `up -d`، ثم تشغيل `docker compose -f compose.yaml -f compose.dev.yaml watch --no-up` في نافذة طرفية أخرى.
+## التحقق والجودة
 
-تتوفر لوحة الإدارة على:
-
-```text
-http://localhost:5173
-```
-
-تتوفر واجهة إدارة التخزين المحلي على `http://localhost:9001`، بينما تقدم الملفات العامة من `http://localhost:9000`. يستخدم اسم المستخدم وكلمة المرور القيمتين `MINIO_ROOT_USER` و`MINIO_ROOT_PASSWORD` من ملف `.env`.
-
-يتصل Vite بـ Django عبر Proxy داخلي، لذلك تستخدم المصادقة Session Cookies وCSRF دون تخزين Access Token داخل المتصفح. يستخدم OTP لتفعيل رقم الهاتف لأول مرة واستعادة كلمة المرور فقط، بينما يتم تسجيل الدخول اليومي برقم الهاتف وكلمة المرور. يعتمد إرسال OTP على `OTP_PROVIDER` المحدد في ملف `.env`.
-
-أوامر التحقق الخاصة بالواجهة تنفذ من مجلد `frontend`:
+### Backend
 
 ```powershell
+docker compose -p royalmarket-tests -f compose.yaml -f compose.test.yaml run --rm backend-tests
+docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen ruff check .
+docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen ruff format --check .
+docker compose -f compose.yaml -f compose.dev.yaml exec backend uv run --frozen mypy .
+```
+
+### Frontend
+
+```powershell
+Set-Location frontend
+npm ci
 npm run format:check
 npm run typecheck
 npm run lint
@@ -105,32 +132,41 @@ npm run test
 npm run build
 ```
 
-لاختبار دورة الطلب الكاملة بواسطة Playwright، ثبّت متصفح الاختبار مرة واحدة ثم شغّل الاختبار مع بقاء بيئة Docker Compose Watch فعالة:
+اختبارات المتصفح موجودة في [`frontend/e2e`](frontend/e2e)، وتشمل دورة الطلب، الصلاحيات، سجل النشاط، العروض، الكاشير، الاتصال الفوري وإضافة صور المنتج أثناء الإنشاء.
 
-```powershell
-cd frontend
-npm run test:e2e:install
-npm run test:e2e
-```
+## دليل المراجعة
 
-يجهز الاختبار حسابات مخصصة للزبون والمدير والسائق عبر `seed_e2e`، ثم يختبر دورة طلب حقيقية عبر القبول والتجهيز والفاتورة والتوصيل والتحصيل. تغطي السيناريوهات أيضًا منع التكرار، ونفاد المخزون، والوزن الفعلي وحذف منتج، وإلغاء الطلب، وتعذر التوصيل، مع التحقق من الحجوزات والمبالغ النهائية. لا يعمل Seeder في بيئة لا تسمح صراحة بالقيمة `E2E_SEED_ENABLED=true`، ويجب إبقاء هذه القيمة معطلة في الإنتاج.
+- [دليل المراجعة التقنية](docs/TECHNICAL_REVIEW_GUIDE.md)
+- [المتطلبات الوظيفية](docs/REQUIREMENTS.md)
+- [المتطلبات غير الوظيفية](docs/NON_FUNCTIONAL_REQUIREMENTS.md)
+- [تقنيات Backend](docs/BACKEND_TECH_STACK.md)
+- [تقنيات Frontend](docs/FRONTEND_TECH_STACK.md)
+- [معايير الكود](docs/CODING_STANDARDS.md)
+- [النشر الإنتاجي](docs/PRODUCTION_DEPLOYMENT.md)
+- [عقد كتالوج المنتجات](docs/PRODUCT_CATALOG_CONTRACT.md)
 
-تتضمن لوحة الإدارة حاليًا تسجيل الدخول برقم الهاتف وكلمة المرور، وتفعيل الحساب واستعادة كلمة المرور بواسطة OTP، والعربية والإنجليزية وRTL، واختيار المؤسسة، والحماية حسب أكواد الصلاحيات الديناميكية، وهيكل التنقل، وواجهة Dashboard الأساسية. كما تتضمن إدارة الأقسام المتداخلة والعلامات التجارية والمنتجات وخياراتها ومتغيراتها وصورها المتعددة، مع معالجة الصور في الخلفية إلى أحجام WebP محسنة.
+## حدود النسخة الحالية
 
-## هيكل المشروع
+- تكامل ESC/POS وفتح درج النقد والطباعة الصامتة يحتاج أجهزة المتجر الفعلية؛ الطباعة الحالية من المتصفح.
+- SMS وFirebase Push يحتاجان مفاتيح مزودين حقيقية ولا يتضمن المستودع أي أسرار إنتاجية.
+- مزامنة POS عند انقطاع الإنترنت مؤجلة.
+- النسخ الاحتياطي والمراقبة الخارجية يحتاجان اختيار مزود الاستضافة قبل الإطلاق.
+
+## بنية المستودع
 
 ```text
 RoyalMarket/
-├── backend/
+├── backend/                 # Django API, domain services, workers and tests
 ├── frontend/
-│   ├── apps/
-│   │   ├── admin/
-│   │   ├── customer/
-│   │   ├── driver/
-│   │   └── pos/
-│   └── packages/
-├── infrastructure/
-├── docs/
+│   ├── apps/admin/          # Operations dashboard
+│   ├── apps/customer/       # Customer storefront
+│   ├── apps/pos/            # Point of sale
+│   └── packages/            # Shared API client and UI
+├── infrastructure/          # Caddy and deployment configuration
+├── docs/                    # Requirements, architecture and runbooks
 ├── compose.yaml
 ├── compose.dev.yaml
-└── README.md
+└── compose.prod.yaml
+```
+
+هذا المستودع مخصص حاليًا للمراجعة المهنية، ولا يتضمن ترخيصًا مفتوح المصدر.
